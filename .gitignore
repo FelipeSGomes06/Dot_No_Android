@@ -1,0 +1,10 @@
+node_modules/
+target/
+painel/build/
+painel/.svelte-kit/
+dist/
+*.db
+*.db-wal
+*.db-shm
+deploy/red.env
+testes/.senha-editor-local

@@ -1,0 +1,79 @@
+
+== Saúde e painel
+  ok   GET /saude -> 200 {ok:true}
+  ok   rota do painel serve 200.html com CSP e X-Frame-Options
+  ok   rota /api desconhecida -> 404 JSON (não o painel)
+
+== Leitura sem credencial / estado inicial
+  ok   sem credencial -> 401 com WWW-Authenticate: Bearer
+  ok   token inventado -> 401
+
+== Login do editor
+  ok   senha errada -> 401
+  ok   login sem JSON -> 415 (formulário entre sites não consegue enviar)
+  ok   login correto -> 200
+  ok   cookie __Host-, HttpOnly, Secure, SameSite=Strict, 30 dias
+  ok   escrita sem token CSRF -> 403
+  ok   escrita com token CSRF errado -> 403
+  ok   API do editor responde com Cache-Control: no-store
+
+== Credencial de leitura
+  ok   criar credencial -> 201, token redl_..., id lei_...
+  ok   sem publicações -> 200 {"versao_contrato":1,"edicao":null} com ETag
+  ok   estado vazio também revalida com 304
+
+== Rascunho: criar, salvar, reabrir, validar
+  ok   nova edição -> 201, rascunho v1
+  ok   salvar rascunho -> versão 2
+  ok   reabrir rascunho devolve o conteúdo salvo
+  ok   marcar matéria como rumor e salvar -> versão 3
+  ok   salvar sobre versão antiga -> 409 (não sobrescreve outra aba)
+  ok   URL javascript: -> 422 apontando o campo
+  ok   título com 121 caracteres -> 422
+  ok   campo desconhecido no corpo -> 422
+  ok   rascunho NÃO aparece na leitura
+
+== Publicação: validação, clique duplo
+  ok   credencial de leitura não publica (POST publicar -> 401)
+  ok   credencial de leitura não edita (PUT -> 401)
+  ok   credencial de leitura não cria edição
+  ok   publicar incompleto -> 422 (título vazio, sem manchete); rascunho aceita
+  ok   clique duplo simultâneo -> status [200, 201], uma revisão nova e uma repetida
+  ok   reenvio da mesma publicação -> 200 repetida, continua revisão 1
+  ok   histórico tem exatamente 1 revisão
+
+== Leitura: 200 -> 304 -> nova publicação -> 200
+  ok   primeira consulta -> 200, ETag "31a6fbcfb845db3fb8274c123a68a96c"
+  ok   Cache-Control: private, no-cache; Vary: Authorization
+  ok   Content-Type JSON
+  ok   edição, revisão 1, manchete = matéria de IA
+  ok   ordem [ia, f1]; manchete marcada como rumor
+  ok   publicada_em em UTC: 2026-12-03T21:00:23Z
+  ok   JSON compacto (sem espaços entre tokens)
+  ok   mesma representação um segundo depois -> mesmo ETag e mesmos bytes
+  ok   If-None-Match igual -> 304 sem corpo, com ETag
+  ok   If-None-Match com lista e W/ -> 304
+  ok   If-None-Match correto SEM credencial -> 401 (autentica antes do ETag)
+  ok   ajuste após publicar fica em rascunho (situação: alterada)
+  ok   leitores continuam com a revisão 1 (304) até nova publicação
+  ok   nova publicação -> revisão 2
+  ok   consulta com ETag antigo -> 200 e ETag novo "f5ce9515c3525a020d185dd1e52dea50"
+  ok   nova ordem [hardware, f1, ia] e nova manchete (hardware)
+  ok   revalidação com ETag novo -> 304
+
+== Reinício do serviço
+  ok   após reiniciar: mesmo ETag -> 304
+  ok   após reiniciar: 200 com a revisão 2
+  ok   sessão do editor persiste após reiniciar
+
+== Revogação e logout
+  ok   revogar credencial -> 204
+  ok   credencial revogada -> 401
+  ok   listagem mostra revogação e último uso
+  ok   logout -> 204 e apaga cookie
+  ok   cookie antigo após logout -> 401
+
+== Limite de tentativas de login (por último)
+  ok   5 erros -> 6ª tentativa (mesmo com senha certa) -> 429, Retry-After 900s
+
+TUDO OK

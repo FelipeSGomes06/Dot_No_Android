@@ -1,0 +1,8 @@
+**/node_modules
+**/target
+painel/build
+painel/.svelte-kit
+dist
+testes/__pycache__
+*.db
+auditoria

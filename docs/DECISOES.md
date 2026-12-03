@@ -1,0 +1,21 @@
+# Decisões e motivos
+
+1. **Um binário Rust (Axum/Tokio) serve o painel e a API na mesma origem.** Sem CORS, o cookie `SameSite=Strict` funciona, e o deploy se resume a um arquivo e uma pasta.
+2. **Integração com o Caddy já existente.** O cabeçalho `Server: Caddy` do VPS mostrou que é ele o proxy. Ele cuida do HTTPS e das renovações. O app fica preso em `127.0.0.1` e o script de instalação não mexe na configuração de outros serviços.
+3. **systemd + releases versionadas + link atômico** (`/opt/red/atual`). É simples, reinicia após reboot e permite rollback trocando o link. A escolha foi minha, porque não consegui ver o VPS para saber se havia outro padrão.
+4. **Build em Docker, binário musl estático.** Não depende da glibc nem do Rust do VPS. As imagens estão fixadas e os lockfiles garantem reprodutibilidade. Os testes unitários rodam dentro do build.
+5. **SQLite (WAL) com uma conexão atrás de um Mutex.** Um editor e alguns celulares geram tráfego mínimo. Se a leitura crescer, troca-se por um pool (marcado no código como `shortcut`).
+6. **Migrações versionadas embutidas no binário** (`PRAGMA user_version`) **e só aditivas**. Assim, o rollback do binário não exige restaurar o banco. Antes de cada deploy, um backup automático cobre o caso excepcional.
+7. **Edição = cópia de trabalho (rascunho) + revisões imutáveis.** Publicar copia, numa transação `IMMEDIATE`, o JSON exato que será servido. Por isso a leitura nunca enxerga rascunho, e ajustes posteriores só chegam aos leitores na publicação seguinte.
+8. **Idempotência por `UNIQUE(edicao, versao_rascunho)`.** Clique duplo, reenvio ou retry de rede com a mesma versão devolvem a revisão existente (`repetida: true`), sem precisar de chave de idempotência no cliente.
+9. **Concorrência otimista (`versao`, 409).** Duas abas, ou o Red e você ao mesmo tempo, não sobrescrevem o trabalho um do outro em silêncio.
+10. **ETag = hash do corpo guardado.** É estável para a mesma publicação, não depende de horário nem de reinício e muda a cada publicação. A autenticação vem antes do `If-None-Match`, e `Cache-Control: private, no-cache` impede cache compartilhado.
+11. **Estado inicial = `200 {"versao_contrato":1,"edicao":null}`.** Um `404` se confundiria com rota errada ou com o proxy, e um `204` não carrega a versão do contrato.
+12. **Rascunho aceita campos vazios; publicar exige tudo.** O Red pode salvar trabalho pela metade. Tamanhos, categorias, status e URLs `http(s)` são validados sempre, no servidor, que também normaliza a URL.
+13. **IDs das matérias gerados no painel** (`mat_` + 16 hex, validados no servidor). Assim, a manchete pode ser escolhida antes do primeiro salvamento, e os IDs continuam estáveis entre revisões.
+14. **Acesso do editor.** A senha é gerada pelo próprio binário e mostrada uma vez (o comando que cria é o mesmo que recupera, e ele encerra as sessões). O hash é argon2id. A sessão é um cookie `__Host-` HttpOnly/Secure/SameSite=Strict de 30 dias, guardado como hash. Há token CSRF em cabeçalho e corpo JSON obrigatório (um formulário de outro site não consegue enviar). O limite é de 5 falhas por IP a cada 15 min, em memória. Escolhi o limite por IP, e não por usuário, para que um atacante não consiga bloquear o editor de propósito.
+15. **Credencial de leitura por aparelho:** `Bearer`, hash SHA-256, revogável, com registro de último uso. Ela não abre nenhuma rota de escrita. A de editor nunca vai para o app nem para o frontend.
+16. **Nenhum segredo em configuração.** Não há o que vazar por Git, env ou log. Os logs registram só método, caminho, status e latência.
+17. **Painel como SPA estática** (SvelteKit `adapter-static`, `ssr=false`), com CSP por hash nos scripts. `style-src` precisou de `'unsafe-inline'` por causa do anunciador de rotas do SvelteKit. O conteúdo editorial é sempre renderizado como texto (`{}` do Svelte, nunca `{@html}`).
+18. **Painel pensado para automação pelo Dot.** Os rótulos são reais, e há `aria-label` únicos e estáveis ("Título da matéria 2", "Rumor: matéria 1", "Publicar"). **Publicar** salva antes, sem diálogo de confirmação, para que o fluxo "preencher e clicar Publicar" funcione direto. Ctrl+S salva.
+19. **Fora desta etapa:** app Android, arte do Red, lógica de manhã/pijama, múltiplos editores, paginação (listas limitadas a 50 edições e 200 revisões) e cópia de backup para fora do VPS.

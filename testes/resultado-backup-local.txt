@@ -1,0 +1,10 @@
+### Backup com o serviço rodando
+ok: esquema v1, 2 edições, 2 revisões, 1 credenciais de leitura ativas
+no ar: ed_45b699576584b057 revisão 2 publicada 2026-12-03T21:00:24Z etag "f5ce9515c3525a020d185dd1e52dea50"
+
+### Restauração: cópia do backup em arquivo separado, servida por outra instância (porta 8788)
+ok: esquema v1, 2 edições, 2 revisões, 1 credenciais de leitura ativas
+no ar: ed_45b699576584b057 revisão 2 publicada 2026-12-03T21:00:24Z etag "f5ce9515c3525a020d185dd1e52dea50"
+ETag ao vivo:    etag: "f5ce9515c3525a020d185dd1e52dea50"
+ETag restaurado: etag: "f5ce9515c3525a020d185dd1e52dea50"
+corpo idêntico byte a byte: SIM
