@@ -8,3 +8,5 @@ dist/
 *.db-shm
 deploy/red.env
 testes/.senha-editor-local
+painel/.impeccable/
+auditoria/
