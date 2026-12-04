@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Red 3D: modelo e gerador de quadros</title>
+<style>
+body{font:15px/1.5 system-ui,sans-serif;margin:24px}
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+button{font:inherit;padding:6px 12px;border:1px solid #b9b2a8;border-radius:8px;background:#fff;color:inherit;cursor:pointer}
+button.on{background:#1f1b17;color:#fff}
+canvas{display:block;border-radius:16px;background:repeating-conic-gradient(#ddd 0 25%,#fff 0 50%) 0 0/24px 24px}
+</style>
+</head>
+<body>
+<div class="bar">
+<button data-estado="manha">Bom dia</button>
+<button data-estado="normal" class="on">Normal</button>
+<button data-estado="noite">Boa noite</button>
+<button id="gerar">Gerar quadros</button>
+<span id="status" role="status"></span>
+</div>
+<div id="palco"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(async function(){
+const status=document.getElementById('status');
+const spec=await fetch('quadros.json').then(r=>r.json());
+const T=THREE;
+const R=new T.WebGLRenderer({antialias:true,alpha:true,preserveDrawingBuffer:true});
+R.setPixelRatio(1);R.setSize(spec.tamanho,spec.tamanho);R.outputEncoding=T.sRGBEncoding;R.setClearColor(0x000000,0);
+document.getElementById('palco').appendChild(R.domElement);
+const cena=new T.Scene();
+const cam=new T.PerspectiveCamera(32,1,0.1,50);cam.position.set(0,0.35,6.8);cam.lookAt(0,0.2,0);
+const hemi=new T.HemisphereLight(0xfff4e6,0x30243a,0.85);cena.add(hemi);
+const luz=new T.DirectionalLight(0xffffff,1);luz.position.set(-3,4,5);cena.add(luz);
+const contra=new T.DirectionalLight(0x8899ff,0.45);contra.position.set(3,1.5,-4);cena.add(contra);
+const C=h=>new T.Color(h).convertSRGBToLinear();
+const M=(h,r,m)=>new T.MeshStandardMaterial({color:C(h),roughness:r??0.5,metalness:m??0});
+function textura(w,h,f){const c=document.createElement('canvas');c.width=w;c.height=h;f(c.getContext('2d'));const t=new T.CanvasTexture(c);t.encoding=T.sRGBEncoding;return t;}
+const texFumaca=textura(64,64,x=>{const g=x.createRadialGradient(32,32,0,32,32,32);g.addColorStop(0,'rgba(235,228,220,0.9)');g.addColorStop(1,'rgba(235,228,220,0)');x.fillStyle=g;x.fillRect(0,0,64,64);});
+const texTxt=(s,cor)=>textura(128,128,x=>{x.fillStyle=cor;x.font='500 92px sans-serif';x.textAlign='center';x.textBaseline='middle';x.fillText(s,64,70);});
+
+const red=new T.Group();cena.add(red);
+const corpo=new T.Group();red.add(corpo);
+const v=new T.Vector3();
+
+// cabeça: esfera com calombos suaves, achatada na frente
+const g=new T.SphereGeometry(1,64,40);const p=g.attributes.position;
+for(let i=0;i<p.count;i++){v.fromBufferAttribute(p,i);const k=1+0.05*Math.sin(3.1*v.x+0.5)*Math.cos(2.3*v.y)+0.04*Math.sin(2.7*v.z+1.3*v.y)+0.03*Math.sin(4*v.y+v.x);v.multiplyScalar(k);p.setXYZ(i,v.x,v.y*1.03,v.z*0.86);}
+g.computeVertexNormals();corpo.add(new T.Mesh(g,M(0xdb532f,0.62)));
+
+const oculos=new T.Group();corpo.add(oculos);
+const lente=M(0x141414,0.15,0.4),aro=M(0x0b0b0b,0.4);const brilhos=[];
+for(const s of[-1,1]){const lg=new T.Group();const l=new T.Mesh(new T.CylinderGeometry(0.29,0.29,0.06,40),lente);l.rotation.x=Math.PI/2;lg.add(l);lg.add(new T.Mesh(new T.TorusGeometry(0.29,0.028,10,40),aro));
+const br=new T.Mesh(new T.CircleGeometry(0.055,20),new T.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:0.5}));br.scale.set(1.4,0.6,1);br.position.set(-0.12,0.13,0.035);lg.add(br);brilhos.push(br);
+lg.position.set(s*0.37,0.08,0.95);lg.rotation.y=s*0.28;oculos.add(lg);}
+const ponte=new T.Mesh(new T.TorusGeometry(0.09,0.022,8,20,Math.PI),aro);ponte.position.set(0,0.12,0.99);oculos.add(ponte);
+
+const fones=new T.Group();corpo.add(fones);const cinza=M(0x2c2c2c,0.45);
+const arco=new T.Mesh(new T.TorusGeometry(1.2,0.075,16,64,Math.PI),cinza);arco.position.y=0.05;fones.add(arco);
+for(const s of[-1,1]){const c=new T.Mesh(new T.CylinderGeometry(0.3,0.3,0.24,32),cinza);c.rotation.z=Math.PI/2;c.position.set(s*1.16,0.02,0);fones.add(c);
+const pad=new T.Mesh(new T.TorusGeometry(0.22,0.07,12,32),M(0x1a1a1a,0.85));pad.rotation.y=Math.PI/2;pad.position.set(s*1.03,0.02,0);fones.add(pad);}
+
+// gorro: cone aberto entortado para a direita; base larga o bastante para os calombos não vazarem
+const touca=new T.Group();corpo.add(touca);
+const texListra=textura(8,64,x=>{for(let i=0;i<8;i++){x.fillStyle=i%2?'#4a66c2':'#2f4386';x.fillRect(0,i*8,8,8);}});texListra.magFilter=T.NearestFilter;
+const cg=new T.ConeGeometry(0.95,1.8,40,24,true);const cp=cg.attributes.position;
+for(let i=0;i<cp.count;i++){v.fromBufferAttribute(cp,i);const t=(v.y+0.9)/1.8;cp.setXYZ(i,v.x+t*t*1.05,1.45*t-0.9*t*t*t,v.z);}
+cg.computeVertexNormals();
+touca.add(new T.Mesh(cg,new T.MeshStandardMaterial({map:texListra,roughness:0.85,side:T.DoubleSide})));
+const branco=M(0xf4eee3,0.9);
+const aba=new T.Mesh(new T.TorusGeometry(0.93,0.15,16,48),branco);aba.rotation.x=Math.PI/2;touca.add(aba);
+const pompom=new T.Mesh(new T.SphereGeometry(0.19,20,16),branco);pompom.position.set(1.05,0.55,0);touca.add(pompom);
+touca.position.y=0.58;touca.rotation.z=-0.06;touca.scale.z=0.85;
+
+const caneca=new T.Group();corpo.add(caneca);
+caneca.add(new T.Mesh(new T.CylinderGeometry(0.24,0.22,0.46,32),M(0xf4eee3,0.35)));
+caneca.add(new T.Mesh(new T.CylinderGeometry(0.246,0.236,0.09,32),M(0xdb532f,0.5)));
+const alca=new T.Mesh(new T.TorusGeometry(0.12,0.035,10,24,Math.PI),M(0xf4eee3,0.35));alca.rotation.z=-Math.PI/2;alca.position.x=0.23;caneca.add(alca);
+const cafe=new T.Mesh(new T.CylinderGeometry(0.21,0.21,0.02,32),M(0x5a3622,0.3));cafe.position.y=0.22;caneca.add(cafe);
+caneca.position.set(0.98,-0.85,0.72);caneca.rotation.y=-0.5;
+
+// partículas: cada uma sobe "voltas" vezes por loop, para o loop fechar sem emenda
+const gZ=new T.Group();red.add(gZ);const gNotas=new T.Group();red.add(gNotas);
+const parts=[];
+function solta(pai,tex,n,base,sobe,dx,esc,voltas,op,off0){for(let i=0;i<n;i++){const s=new T.Sprite(new T.SpriteMaterial({map:tex,transparent:true,depthWrite:false}));pai.add(s);parts.push({s,off:(off0||0)+i/n,base,sobe,dx,esc,voltas,op});}}
+solta(gZ,texTxt('Z','#8ea2e6'),3,[-0.95,1.05,0.4],1.0,-0.4,0.42,1,1);
+const nota=texTxt('♪','#f2a98f');
+solta(gNotas,nota,2,[-1.3,0.35,0.1],0.8,-0.3,0.32,1,0.9);
+solta(gNotas,nota,2,[1.3,0.35,0.1],0.8,0.3,0.32,1,0.9,0.25);
+solta(caneca,texFumaca,4,[0,0.32,0],0.75,0.06,0.3,1,0.8);
+
+const luzes={manha:[0xfff0d6,1.2,0.95],normal:[0xffffff,1.0,0.85],noite:[0xa9b8ff,0.75,0.65]};
+function aplica(e){
+fones.visible=e!=='noite';gNotas.visible=e==='normal';
+touca.visible=gZ.visible=e==='noite';caneca.visible=e==='manha';
+oculos.position.y=e==='noite'?-0.06:0;
+const L=luzes[e];luz.color.setHex(L[0]);luz.intensity=L[1];hemi.intensity=L[2];
+}
+// pose no instante t (segundos, 0 <= t < duração do loop): tudo periódico na duração do loop
+function pose(e,t){
+const L=spec.estados[e],A=2*Math.PI*t/L;let bob=0,tz=0,tx=0,sy=1;
+if(e==='normal'){const w=Math.sin(2*A),b=Math.abs(w);bob=b*0.09;tz=w*0.06;tx=(1-b)*0.06;sy=1+(b-0.5)*0.035;}
+else if(e==='manha'){bob=Math.sin(2*A)*0.05;tz=Math.sin(A)*0.05;sy=1+Math.sin(2*A)*0.015;}
+else{bob=Math.sin(A)*0.03;tz=0.14+Math.sin(A)*0.02;tx=0.1;sy=1+Math.sin(A)*0.028;}
+corpo.position.y=bob;corpo.rotation.z=tz;corpo.rotation.x=tx;
+const q=1/Math.sqrt(sy);corpo.scale.set(q,sy,q);
+red.rotation.y=0.35+Math.sin(A)*0.1;
+const ph=t/0.55;
+for(const br of brilhos){if(ph<1){br.position.x=-0.2+0.4*ph;br.material.opacity=0.9;}else{br.position.x=-0.12;br.material.opacity=e==='noite'?0.2:0.45;}}
+for(const k of parts){const f=((t/L)*k.voltas+k.off)%1;k.s.position.set(k.base[0]+k.dx*f+Math.sin(f*6+k.off*9)*0.05,k.base[1]+k.sobe*f,k.base[2]);k.s.material.opacity=Math.sin(f*Math.PI)*k.op;const s=k.esc*(0.6+0.7*f);k.s.scale.set(s,s,1);}
+}
+
+let estado='normal',gerando=false;
+const botoes=[...document.querySelectorAll('[data-estado]')];
+for(const b of botoes)b.addEventListener('click',()=>{estado=b.dataset.estado;for(const o of botoes)o.classList.toggle('on',o===b);if(!gerando)aplica(estado);});
+aplica(estado);
+function quadro(now){if(!gerando){pose(estado,(now/1000)%spec.estados[estado]);R.render(cena,cam);}requestAnimationFrame(quadro);}
+requestAnimationFrame(quadro);
+
+document.getElementById('gerar').addEventListener('click',async()=>{
+if(gerando)return;gerando=true;let feitos=0;
+try{
+for(const e of Object.keys(spec.estados)){
+aplica(e);const n=Math.round(spec.estados[e]*spec.fps);
+for(let i=0;i<n;i++){
+pose(e,i/spec.fps);R.render(cena,cam);
+const blob=await new Promise(r=>R.domElement.toBlob(r,'image/png'));
+const resp=await fetch(`quadro?estado=${e}&n=${i}`,{method:'POST',body:blob});
+if(!resp.ok)throw new Error(`${e} quadro ${i}: HTTP ${resp.status}`);
+feitos++;status.textContent=`Gerando ${e}: ${i+1} de ${n}`;
+}}
+status.textContent=`Pronto: ${feitos} quadros salvos.`;
+}catch(err){status.textContent=`Falhou: ${err.message}`;}
+finally{gerando=false;aplica(estado);}
+});
+})();
+</script>
+</body>
+</html>

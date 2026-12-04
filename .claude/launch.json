@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "red-quadros",
+      "runtimeExecutable": "python",
+      "runtimeArgs": ["arte/red3d/gerar_quadros.py"],
+      "port": 8765
+    }
+  ]
+}
