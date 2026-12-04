@@ -10,3 +10,10 @@ deploy/red.env
 testes/.senha-editor-local
 painel/.impeccable/
 auditoria/
+android/.gradle/
+android/.kotlin/
+android/build/
+android/app/build/
+android/local.properties
+android/assinatura/
+android/assinatura.properties

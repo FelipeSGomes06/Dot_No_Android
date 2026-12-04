@@ -1,0 +1,6 @@
+<resources>
+    <string name="app_name">Red</string>
+    <string name="widget_nome">Red</string>
+    <string name="widget_descricao">O Red conta a manchete da edição dele</string>
+    <string name="previa_fala">Bom dia! Aqui aparece a manchete que o Red escolheu.</string>
+</resources>

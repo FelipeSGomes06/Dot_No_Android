@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Etiqueta de papel recortado: sombra dura deslocada e contorno fino. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:left="2dp" android:top="2dp">
+        <shape><solid android:color="#2C2C2C" /><corners android:radius="1dp" /></shape>
+    </item>
+    <item android:right="2dp" android:bottom="2dp">
+        <shape><solid android:color="#FFE3D2" /><stroke android:width="1dp" android:color="#2C2C2C" /><corners android:radius="1dp" /></shape>
+    </item>
+</layer-list>
