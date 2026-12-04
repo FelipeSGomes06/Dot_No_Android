@@ -8,6 +8,7 @@ O app lê a edição publicada em `GET /api/v1/edicao` ([CONTRATO_ANDROID.md](CO
 2. **Credencial**: no painel, **Credenciais → nome do aparelho → Criar credencial → Copiar token** (aparece uma vez só).
 3. **Conectar**: abra o Red, cole o endereço do painel (`https://red.SEU-DOMINIO`) e o token, toque em **Testar e conectar**. O app testa na hora e explica o erro em português (endereço, HTTPS, token revogado, servidor fora do ar).
 4. **Widget**: segure a tela inicial → **Widgets** → **Red**. Ele entra largo (4×2); segure e arraste as bordas para deixá-lo compacto (2×2) ou mais alto.
+   **Red com relógio** ocupa o lugar do relógio da tela inicial: data e hora grandes e o Red contando a manchete num balão, na largura toda e uns 340dp de altura (o launcher do aparelho de teste dá 4 linhas). O launcher ignora fontes do app dentro do widget: hora e data usam a fonte do sistema no peso 600, e a fala do balão é desenhada pelo app com a Baloo 2. Tocar na hora abre os alarmes; no Red, o app; no balão, a matéria.
 
 Credencial perdida ou revogada: o app e o widget pedem reconexão e param de consultar até você colar um token novo em **Conexão**.
 

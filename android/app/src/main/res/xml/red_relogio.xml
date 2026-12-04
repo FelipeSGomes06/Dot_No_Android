@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Largura toda da tela (5 colunas) e altura para a prévia aprovada com manchete de até 3 linhas (~340dp).
+     Não encolhe abaixo disso: a hora tem tamanho fixo. A sobra de altura fica embaixo do balão. -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/widget_relogio_descricao"
+    android:initialLayout="@layout/glance_default_loading_layout"
+    android:minWidth="300dp"
+    android:minHeight="340dp"
+    android:minResizeWidth="250dp"
+    android:minResizeHeight="330dp"
+    android:previewImage="@drawable/red_manha_05"
+    android:previewLayout="@layout/relogio"
+    android:resizeMode="horizontal|vertical"
+    android:targetCellWidth="5"
+    android:targetCellHeight="4"
+    android:updatePeriodMillis="0"
+    android:widgetCategory="home_screen" />

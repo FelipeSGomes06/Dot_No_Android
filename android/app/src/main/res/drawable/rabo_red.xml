@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Rabinho do balão subindo até o Red; a base cobre o contorno do balão para abrir a passagem. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="30dp" android:height="26dp" android:viewportWidth="30" android:viewportHeight="26">
+    <path android:fillColor="#FFFDF7" android:pathData="M2,1 L14,26 L28,26 Z" />
+    <path android:strokeColor="#2C2C2C" android:strokeWidth="2" android:strokeLineJoin="round" android:pathData="M14.8,24.4 L2,1 L27.2,24.4" />
+</vector>

@@ -2,5 +2,9 @@
     <string name="app_name">Red</string>
     <string name="widget_nome">Red</string>
     <string name="widget_descricao">O Red conta a manchete da edição dele</string>
+    <string name="widget_relogio_nome">Red com relógio</string>
+    <string name="widget_relogio_descricao">O Red conta a manchete e a hora fica do lado, no lugar do relógio da tela inicial</string>
+    <string name="previa_fala_relogio"><font color="#A8381B">Bom dia!</font> A manchete do dia aparece aqui.</string>
+    <string name="red_descricao">Red de manhã, com café</string>
     <string name="previa_fala">Bom dia! Aqui aparece a manchete que o Red escolheu.</string>
 </resources>

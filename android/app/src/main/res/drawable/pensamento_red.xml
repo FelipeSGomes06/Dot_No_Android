@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- À noite o Red pensa: duas bolinhas no lugar do rabinho, com a sombra dura já desenhada. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="30dp" android:height="26dp" android:viewportWidth="30" android:viewportHeight="26">
+    <path android:fillColor="#2C2C2C" android:pathData="M8.15,6 a3.35,3.35 0,1 0,6.7 0 a3.35,3.35 0,1 0,-6.7 0" />
+    <path android:fillColor="#2C2C2C" android:pathData="M16,15 a7,7 0,1 0,14 0 a7,7 0,1 0,-14 0" />
+    <path android:fillColor="#FFFDF7" android:strokeColor="#2C2C2C" android:strokeWidth="1.5"
+        android:pathData="M7.4,4.5 a2.6,2.6 0,1 0,5.2 0 a2.6,2.6 0,1 0,-5.2 0" />
+    <path android:fillColor="#FFFDF7" android:strokeColor="#2C2C2C" android:strokeWidth="2"
+        android:pathData="M15,13 a6,6 0,1 0,12 0 a6,6 0,1 0,-12 0" />
+</vector>

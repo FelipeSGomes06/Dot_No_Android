@@ -1,6 +1,23 @@
 package br.redzin.app
 
+import android.app.PendingIntent
+import android.appwidget.AppWidgetManager
 import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Paint
+import android.graphics.text.LineBreaker
+import android.provider.AlarmClock
+import android.text.Layout
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.StaticLayout
+import android.text.TextPaint
+import android.text.TextUtils
+import android.text.style.ForegroundColorSpan
+import android.util.TypedValue
+import android.view.View
+import android.widget.RemoteViews
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -8,6 +25,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.res.ResourcesCompat
+import androidx.core.graphics.applyCanvas
+import androidx.core.graphics.createBitmap
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.Image
@@ -17,10 +37,12 @@ import androidx.glance.LocalSize
 import androidx.glance.action.ActionParameters
 import androidx.glance.action.actionParametersOf
 import androidx.glance.action.clickable
+import androidx.glance.action.actionStartActivity
+import androidx.glance.appwidget.AndroidRemoteViews
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
+import androidx.glance.appwidget.LocalAppWidgetOptions
 import androidx.glance.appwidget.SizeMode
-import androidx.glance.action.actionStartActivity
 import androidx.glance.appwidget.provideContent
 import androidx.glance.background
 import androidx.glance.layout.Alignment
@@ -55,8 +77,8 @@ private val TINTA = ColorProvider(Color(0xFF1F1A17))
 private val TINTA_SUAVE = ColorProvider(Color(0xFF5A4E47))
 private val LARANJA = ColorProvider(Color(0xFFA8381B))
 
-class RedWidgetReceiver : GlanceAppWidgetReceiver() {
-    override val glanceAppWidget = RedWidget()
+open class RedWidgetReceiver : GlanceAppWidgetReceiver() {
+    override val glanceAppWidget: GlanceAppWidget = RedWidget()
 
     override fun onUpdate(context: Context, appWidgetManager: android.appwidget.AppWidgetManager, appWidgetIds: IntArray) {
         super.onUpdate(context, appWidgetManager, appWidgetIds)
@@ -65,12 +87,17 @@ class RedWidgetReceiver : GlanceAppWidgetReceiver() {
 
     override fun onDisabled(context: Context) {
         super.onDisabled(context)
-        cancelarTrabalhos(context) // saiu o último widget
+        if (!temWidget(context)) cancelarTrabalhos(context) // saiu o último widget, dos dois tipos
     }
 }
 
-class RedWidget : GlanceAppWidget() {
-    override val sizeMode = SizeMode.Responsive(setOf(COMPACTO, COMPACTO_ALTO, LARGO, LARGO_ALTO))
+class RedRelogioReceiver : RedWidgetReceiver() {
+    override val glanceAppWidget: GlanceAppWidget = RedRelogio()
+}
+
+open class RedWidget : GlanceAppWidget() {
+    open val relogio = false
+    override val sizeMode: SizeMode = SizeMode.Responsive(setOf(COMPACTO, COMPACTO_ALTO, LARGO, LARGO_ALTO))
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val red = context.red
@@ -80,9 +107,24 @@ class RedWidget : GlanceAppWidget() {
             // a sessão do Glance fica aberta entre atualizações e só recompõe com estado novo:
             // ler a troca de roupa aqui faz o relógio ser relido quando a hora ou o fuso mudam
             trocaDeRoupa.collectAsState().value
-            Conteudo(estado, Periodo.agora()) // sem consultar o servidor
+            if (relogio) ConteudoRelogio(estado, Periodo.agora()) else Conteudo(estado, Periodo.agora()) // sem consultar o servidor
         }
     }
+}
+
+/** Feito para ocupar o lugar do relógio padrão da tela inicial: data e hora grandes, e o Red contando a manchete embaixo. */
+class RedRelogio : RedWidget() {
+    override val relogio = true
+    override val sizeMode: SizeMode = SizeMode.Single // o layout se ajusta à célula sozinho (autoSize da hora)
+}
+
+/** O que o Red diz quando ainda não há manchete para contar. */
+private fun aviso(e: Estado, m: Materia?): String? = when {
+    !e.conectado -> "Toque para me conectar ao seu painel."
+    e.recusada -> "Perdi o acesso ao painel. Toque para reconectar."
+    !e.temCorpo -> "Ainda estou buscando a primeira edição."
+    m == null -> "Ainda não publiquei nenhuma edição."
+    else -> null
 }
 
 @Composable
@@ -90,13 +132,7 @@ private fun Conteudo(e: Estado, periodo: Periodo) {
     val largo = LocalSize.current.width >= LARGO.width
     val alto = LocalSize.current.height >= (if (largo) LARGO_ALTO else COMPACTO_ALTO).height
     val m = e.edicao?.manchete?.takeIf { !e.recusada }
-    val aviso = when {
-        !e.conectado -> "Toque para me conectar ao seu painel."
-        e.recusada -> "Perdi o acesso ao painel. Toque para reconectar."
-        !e.temCorpo -> "Ainda estou buscando a primeira edição."
-        m == null -> "Ainda não publiquei nenhuma edição."
-        else -> null
-    }
+    val aviso = aviso(e, m)
     val abrir = if (m != null) actionStartActivity<MainActivity>(actionParametersOf(MATERIA to m.id))
     else actionStartActivity<MainActivity>()
     val noite = periodo == Periodo.NOITE
@@ -161,6 +197,103 @@ private fun Conteudo(e: Estado, periodo: Periodo) {
                 }
             }
         }
+    }
+}
+
+/**
+ * Widget com relógio, em layout/relogio.xml: o TextClock se atualiza sozinho.
+ * Aqui entram o quadro do Red, a fala (desenhada, por causa da fonte) e os toques.
+ */
+@Composable
+private fun ConteudoRelogio(e: Estado, periodo: Periodo) {
+    val ctx = LocalContext.current
+    // largura real da célula em retrato; sem ela, a da prévia aprovada
+    val largura = LocalAppWidgetOptions.current.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH).takeIf { it > 0 } ?: 328
+    val m = e.edicao?.manchete?.takeIf { !e.recusada }
+    val aviso = aviso(e, m)
+    val noite = periodo == Periodo.NOITE
+    val fala = SpannableString("${periodo.saudacao} ${aviso ?: m!!.titulo}").apply {
+        setSpan(ForegroundColorSpan(0xFFA8381B.toInt()), 0, periodo.saudacao.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+    }
+    val imutavel = PendingIntent.FLAG_IMMUTABLE
+    val app = Intent(ctx, MainActivity::class.java)
+    val rv = RemoteViews(ctx.packageName, R.layout.relogio).apply {
+        setImageViewResource(R.id.red, periodo.quadroWidget)
+        setContentDescription(R.id.red, periodo.descricao)
+        setImageViewResource(R.id.rabo, if (noite) R.drawable.pensamento_red else R.drawable.rabo_red)
+        setViewVisibility(R.id.rabo_sombra, if (noite) View.GONE else View.VISIBLE) // as bolinhas já trazem a sombra
+        val materia = m.takeIf { aviso == null }
+        // o balão tem 36dp de recuo para o Red e 16 + 19dp de folga por dentro (o 19 inclui a sombra)
+        val larguraFala = ((largura - 71) * ctx.resources.displayMetrics.density).toInt()
+        setViewVisibility(R.id.titulo, View.GONE)
+        setViewVisibility(R.id.fala, View.VISIBLE)
+        setImageViewBitmap(R.id.fala, desenharFala(ctx, larguraFala, fala, materia))
+        setContentDescription(R.id.fala, if (materia == null) fala else "$fala. ${materia.fonte.nome}, ${materia.rotuloCategoria}" + if (materia.rumor) ", rumor" else "")
+        val alarmes = PendingIntent.getActivity(ctx, 1, Intent(AlarmClock.ACTION_SHOW_ALARMS), imutavel)
+        setOnClickPendingIntent(R.id.data, alarmes)
+        setOnClickPendingIntent(R.id.hora, alarmes)
+        setOnClickPendingIntent(R.id.red, PendingIntent.getActivity(ctx, 2, app, imutavel))
+        // ação própria: não se confunde com o toque no Red, e UPDATE_CURRENT troca a matéria a cada edição
+        val abrir = Intent(app).setAction("$EXTRA_MATERIA.abrir").putExtra(EXTRA_MATERIA, m?.id)
+        setOnClickPendingIntent(R.id.balao, PendingIntent.getActivity(ctx, 3, abrir, imutavel or PendingIntent.FLAG_UPDATE_CURRENT))
+    }
+    AndroidRemoteViews(rv, GlanceModifier.fillMaxSize())
+}
+
+/**
+ * Fala do balão desenhada aqui, com a Baloo 2: o launcher infla o widget num contexto restrito,
+ * que ignora as fontes do app (android:fontFamily="@font/..." cai na fonte do sistema).
+ * Medidas da prévia aprovada: título 17sp em até 3 linhas e, com manchete, o rodapé com a fonte
+ * e as etiquetas de papel (as mesmas de drawable/etiqueta*.xml). Larguras e alturas em px.
+ */
+private fun desenharFala(ctx: Context, largura: Int, fala: CharSequence, m: Materia?): Bitmap {
+    val dm = ctx.resources.displayMetrics
+    fun dp(v: Float) = v * dm.density
+    fun tinta(fonte: Int, sp: Float, cor: Long) = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = ResourcesCompat.getFont(ctx, fonte)
+        textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp, dm)
+        color = cor.toInt()
+    }
+    fun altura(p: TextPaint) = p.fontMetrics.run { descent - ascent } // a Baloo enxuta tem linha de 1,15 em
+    val pTitulo = tinta(R.font.baloo2_negrito, 17f, 0xFF1F1A17)
+    fun montar(w: Int) = StaticLayout.Builder.obtain(fala, 0, fala.length, pTitulo, w)
+        .setMaxLines(3).setEllipsize(TextUtils.TruncateAt.END).setIncludePad(false)
+        .setBreakStrategy(LineBreaker.BREAK_STRATEGY_HIGH_QUALITY) // constante copiada na compilação: vale no API 26
+        .setHyphenationFrequency(Layout.HYPHENATION_FREQUENCY_NONE)
+        .build()
+    // como o text-wrap: pretty da prévia: estreita a caixa até a última linha não ficar com uma palavra só,
+    // sem ganhar linha nem cortar texto (desiste depois de tirar um quarto da largura)
+    fun solta(l: StaticLayout) = l.lineCount > 1 && l.getEllipsisCount(l.lineCount - 1) == 0 &&
+        ' ' !in fala.subSequence(l.getLineStart(l.lineCount - 1), l.getLineEnd(l.lineCount - 1)).trim()
+    var titulo = montar(largura)
+    var w = largura
+    while (solta(titulo) && w > largura * 3 / 4) {
+        w -= dp(2f).toInt()
+        val t = montar(w)
+        if (t.lineCount != titulo.lineCount || t.getEllipsisCount(t.lineCount - 1) > 0) break
+        titulo = t
+    }
+    // sem rodapé, os 2dp que a sombra da etiqueta ocuparia completam a folga de baixo do balão
+    if (m == null) return createBitmap(largura, titulo.height + dp(2f).toInt()).applyCanvas { titulo.draw(this) }
+
+    val pFonte = tinta(R.font.baloo2_seminegrito, 12.5f, 0xFF5A4E47)
+    val pEtiqueta = tinta(R.font.baloo2_negrito, 10.5f, 0xFF1F1A17)
+    // etiqueta: contorno de 1dp + folga de 7dp nos lados (2 + 3 em cima e embaixo), mais 2dp de sombra dura
+    val altEtiqueta = dp(5f) + altura(pEtiqueta) + dp(8f)
+    val linha = maxOf(altura(pFonte), altEtiqueta)
+    val topo = titulo.height + dp(8f)
+    return createBitmap(largura, kotlin.math.ceil(topo + linha).toInt()).applyCanvas {
+        titulo.draw(this)
+        var direita = largura.toFloat()
+        val y = topo + (linha - altEtiqueta) / 2
+        for ((texto, fundo) in listOfNotNull(m.rotuloCategoria to R.drawable.etiqueta, ("Rumor" to R.drawable.etiqueta_rumor).takeIf { m.rumor }).asReversed()) {
+            val esquerda = direita - pEtiqueta.measureText(texto) - dp(18f)
+            ResourcesCompat.getDrawable(ctx.resources, fundo, null)!!.apply { setBounds(esquerda.toInt(), y.toInt(), direita.toInt(), (y + altEtiqueta).toInt()) }.draw(this)
+            drawText(texto, esquerda + dp(8f), y + dp(5f) - pEtiqueta.fontMetrics.ascent, pEtiqueta)
+            direita = esquerda - dp(6f) // 6dp entre etiquetas
+        }
+        val nome = TextUtils.ellipsize(m.fonte.nome, pFonte, direita - dp(2f), TextUtils.TruncateAt.END) // 8dp até a etiqueta
+        drawText(nome, 0, nome.length, 0f, topo + (linha - altura(pFonte)) / 2 - pFonte.fontMetrics.ascent, pFonte)
     }
 }
 

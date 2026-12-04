@@ -1,0 +1,133 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Widget "Red com relógio", feito para ocupar o lugar do relógio da tela inicial: data, hora grande e o Red contando a manchete.
+     Medidas da prévia aprovada no canvas "Widget do Red com relógio". O app só preenche os textos, o quadro do Red e os toques.
+     É também a prévia do seletor de widgets (previewLayout), por isso os textos de exemplo ficam aqui.
+     O launcher infla este layout num contexto restrito, que ignora as fontes do app: hora e data usam a fonte
+     do sistema no peso 600 (Roboto no aparelho de teste, quase do tamanho da Inter da prévia) e a fala do balão
+     vem desenhada pelo app, com a Baloo 2 (RedWidget.kt).
+     Sombras de texto são em px: os valores são o dobro da prévia, para a tela 2x do aparelho de teste. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:paddingTop="8dp"
+    android:paddingBottom="10dp">
+
+    <!-- TextClock se atualiza sozinho: o app não acorda a cada minuto. -->
+    <TextClock
+        android:id="@+id/data"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:fontFamily="sans-serif"
+        android:fontVariationSettings="'wght' 650"
+        android:format12Hour="EEEE, d 'de' MMMM"
+        android:format24Hour="EEEE, d 'de' MMMM"
+        android:gravity="center_horizontal"
+        android:includeFontPadding="false"
+        android:letterSpacing="0.02"
+        android:maxLines="1"
+        android:shadowColor="#40001E19"
+        android:shadowDy="2"
+        android:shadowRadius="16"
+        android:textColor="#C7FFFFFF"
+        android:textFontWeight="600"
+        android:textSize="18sp" />
+
+    <!-- Roboto a 125dp e 0,75 de largura: algarismos do tamanho dos da Inter 122dp × 0,72 da prévia.
+         A linha dela sobra 26dp acima e 30dp abaixo dos algarismos; as margens negativas deixam
+         a caixa da hora igual à da prévia (112dp, a 2dp da data). -->
+    <TextClock
+        android:id="@+id/hora"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="-12dp"
+        android:layout_marginBottom="-19dp"
+        android:fontFamily="sans-serif"
+        android:fontVariationSettings="'wght' 600"
+        android:format12Hour="h:mm"
+        android:format24Hour="H:mm"
+        android:gravity="center"
+        android:includeFontPadding="false"
+        android:letterSpacing="-0.02"
+        android:maxLines="1"
+        android:shadowColor="#38001E19"
+        android:shadowDy="4"
+        android:shadowRadius="28"
+        android:textColor="#C7FFFFFF"
+        android:textFontWeight="600"
+        android:textScaleX="0.75"
+        android:textSize="125dp"
+        tools:ignore="SpUsage" />
+
+    <!-- O Red e o balão. O Red sobe 6dp na folga de baixo da hora, como na prévia. -->
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="-6dp">
+
+        <ImageView
+            android:id="@+id/rabo_sombra"
+            android:layout_width="30dp"
+            android:layout_height="26dp"
+            android:layout_marginStart="77dp"
+            android:layout_marginTop="55dp"
+            android:importantForAccessibility="no"
+            android:src="@drawable/rabo_red_sombra" />
+
+        <LinearLayout
+            android:id="@+id/balao"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="36dp"
+            android:layout_marginTop="76dp"
+            android:background="@drawable/balao"
+            android:orientation="vertical"
+            android:paddingStart="16dp"
+            android:paddingTop="14dp"
+            android:paddingEnd="19dp"
+            android:paddingBottom="15dp">
+
+            <!-- Só na prévia do seletor; no widget o app troca pela fala desenhada (imagem abaixo). -->
+            <TextView
+                android:id="@+id/titulo"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:fontFamily="sans-serif"
+                android:fontVariationSettings="'wght' 700"
+                android:includeFontPadding="false"
+                android:maxLines="3"
+                android:text="@string/previa_fala_relogio"
+                android:textColor="#1F1A17"
+                android:textFontWeight="700"
+                android:textSize="17sp" />
+
+            <ImageView
+                android:id="@+id/fala"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:adjustViewBounds="true"
+                android:scaleType="fitStart"
+                android:visibility="gone"
+                tools:ignore="ContentDescription" /> <!-- a descrição vem do app, com a fala inteira -->
+        </LinearLayout>
+
+        <ImageView
+            android:id="@+id/rabo"
+            android:layout_width="30dp"
+            android:layout_height="26dp"
+            android:layout_marginStart="74dp"
+            android:layout_marginTop="52dp"
+            android:importantForAccessibility="no"
+            android:src="@drawable/rabo_red" />
+
+        <!-- −8dp como na prévia: os quadros do Red têm 9,5dp ou mais de transparência à esquerda. -->
+        <ImageView
+            android:id="@+id/red"
+            android:layout_width="96dp"
+            android:layout_height="96dp"
+            android:layout_marginStart="-8dp"
+            android:contentDescription="@string/red_descricao"
+            android:src="@drawable/red_manha_05" />
+    </FrameLayout>
+</LinearLayout>

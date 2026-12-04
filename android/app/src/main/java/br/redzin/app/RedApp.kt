@@ -7,7 +7,6 @@ import android.security.keystore.KeyProperties
 import android.util.Base64
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.preferencesDataStoreFile
-import androidx.glance.appwidget.updateAll
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
@@ -31,7 +30,7 @@ class RedApp : Application() {
     override fun onCreate() {
         super.onCreate()
         // qualquer mudança na edição guardada (consulta, 304, conexão nova) redesenha os widgets
-        MainScope().launch { red.estado.distinctUntilChanged().drop(1).collect { RedWidget().updateAll(this@RedApp) } }
+        MainScope().launch { red.estado.distinctUntilChanged().drop(1).collect { redesenharWidgets(this@RedApp) } }
     }
 }
 

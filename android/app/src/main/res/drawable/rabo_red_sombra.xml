@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Sombra dura do rabinho: fica 3dp deslocada, atrás do balão. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="30dp" android:height="26dp" android:viewportWidth="30" android:viewportHeight="26">
+    <path android:fillColor="#2C2C2C" android:pathData="M2,1 L14,26 L28,26 Z" />
+</vector>

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Balão de fala do widget com relógio: papel claro opaco, contorno de 2dp e sombra dura de 3dp, como as etiquetas.
+     A sombra fica dentro da view (3dp à direita e embaixo): o padding do layout já desconta. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:left="3dp" android:top="3dp">
+        <shape><solid android:color="#2C2C2C" /><corners android:radius="18dp" /></shape>
+    </item>
+    <item android:right="3dp" android:bottom="3dp">
+        <shape><solid android:color="#FFFDF7" /><stroke android:width="2dp" android:color="#2C2C2C" /><corners android:radius="18dp" /></shape>
+    </item>
+</layer-list>

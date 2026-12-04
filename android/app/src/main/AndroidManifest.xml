@@ -38,6 +38,18 @@
         </receiver>
 
         <receiver
+            android:name=".RedRelogioReceiver"
+            android:exported="true"
+            android:label="@string/widget_relogio_nome">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/red_relogio" />
+        </receiver>
+
+        <receiver
             android:name=".MudancaDeHora"
             android:exported="false">
             <intent-filter>
