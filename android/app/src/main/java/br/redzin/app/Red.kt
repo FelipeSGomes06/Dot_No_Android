@@ -31,6 +31,8 @@ data class Estado(
     val recusada: Boolean,
     /** Última falha de consulta, se a mais recente não deu certo. */
     val falha: String?,
+    /** Quem conta as notícias neste celular (Red, se nunca foi escolhido). */
+    val personagem: Personagem = Personagem.RED,
 )
 
 private val SERVIDOR = stringPreferencesKey("servidor")
@@ -40,6 +42,7 @@ private val ETAG = stringPreferencesKey("etag")
 private val CONSULTADA_EM = longPreferencesKey("consultada_em")
 private val RECUSADA = booleanPreferencesKey("recusada")
 private val FALHA = stringPreferencesKey("falha")
+private val PERSONAGEM = stringPreferencesKey("personagem")
 
 class Red(
     private val dados: DataStore<Preferences>,
@@ -60,7 +63,13 @@ class Red(
             consultadaEm = p[CONSULTADA_EM],
             recusada = p[RECUSADA] == true,
             falha = p[FALHA],
+            personagem = Personagem.de(p[PERSONAGEM]),
         )
+    }
+
+    /** Troca quem conta as notícias. É escolha do aparelho: reconectar não mexe nela. */
+    suspend fun escolherPersonagem(personagem: Personagem) {
+        dados.edit { it[PERSONAGEM] = personagem.id }
     }
 
     /** Revalida a edição guardada. `null` se não há conexão ou se outra consulta acabou de rodar. */
@@ -113,9 +122,11 @@ class Red(
         return when (r) {
             is Consulta.Nova -> {
                 val cifrado = cofre.fechar(token)
-                // conexão nova: nada da anterior (edição, ETag, recusa) sobrevive
+                // conexão nova: nada da anterior (edição, ETag, recusa) sobrevive; o personagem fica
                 dados.edit {
+                    val personagem = it[PERSONAGEM]
                     it.clear()
+                    if (personagem != null) it[PERSONAGEM] = personagem
                     it[SERVIDOR] = servidor.toString()
                     it[TOKEN] = cifrado
                     it[CORPO] = r.corpo

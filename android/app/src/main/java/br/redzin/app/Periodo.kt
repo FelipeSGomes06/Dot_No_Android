@@ -1,25 +1,22 @@
 package br.redzin.app
 
-import androidx.annotation.DrawableRes
 import java.time.LocalTime
 import java.time.ZonedDateTime
 
 /**
- * Pose do Red pelo relógio e fuso do celular. Horários iniciais (os mesmos de arte/README.md):
+ * Pose do personagem pelo relógio e fuso do celular. Horários iniciais (os mesmos de arte/README.md):
  * manhã 5h–12h, dia 12h–19h, noite 19h–5h.
- * `quadros` = fps × duração de arte/red3d/quadros.json (12 fps).
+ * `quadros` = fps × duração de arte/<personagem>3d/quadros.json (12 fps, igual para o Red e o Dot).
+ * Quadro do widget e descrição para leitor de tela dependem do personagem: [Personagem].
  */
 enum class Periodo(
     val pasta: String,
     val quadros: Int,
     val saudacao: String,
-    val descricao: String,
-    /** Quadro estático do widget, escolhido por ser legível em tamanho pequeno. */
-    @DrawableRes val quadroWidget: Int,
 ) {
-    MANHA("manha", 30, "Bom dia!", "Red de manhã, com café", R.drawable.red_manha_05),
-    DIA("normal", 30, "Boa tarde!", "Red ouvindo música", R.drawable.red_normal_08),
-    NOITE("noite", 36, "Boa noite!", "Red de pijama, com sono", R.drawable.red_noite_14);
+    MANHA("manha", 30, "Bom dia!"),
+    DIA("normal", 30, "Boa tarde!"),
+    NOITE("noite", 36, "Boa noite!");
 
     companion object {
         private val TROCAS = listOf(5, 12, 19)

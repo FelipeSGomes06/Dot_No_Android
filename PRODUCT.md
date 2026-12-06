@@ -26,6 +26,7 @@ O Red é um personagem que conta as notícias, não um feed de manchetes. Ele es
 
 - A edição é escrita e publicada num painel web privado, operado pelo Dot (automação) ou pelo editor. O painel é ferramenta interna e fica fora do escopo de design.
 - O app só lê `GET /api/v1/edicao` (contrato em `docs/CONTRATO_ANDROID.md`). O widget atualiza de hora em hora, só com rede, e redesenha sozinho quando a edição guardada muda.
+- O personagem é escolha do aparelho: o Red é o padrão; o Dot é a opção para um amigo que usa o app também. Os dois têm as mesmas roupas e horários.
 - O Red troca de roupa pelo relógio do celular: manhã 5h–12h ("Bom dia!", café), dia 12h–19h ("Boa tarde!", fone), noite 19h–5h ("Boa noite!", pijama).
 - Tocar na manchete abre a matéria; tocar no Red abre o app; tocar na hora abre os alarmes do celular.
 

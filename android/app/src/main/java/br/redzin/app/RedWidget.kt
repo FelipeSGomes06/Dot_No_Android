@@ -75,7 +75,6 @@ private val LARGO_ALTO = DpSize(250.dp, 180.dp)
 // A nuvem é opaca e clara: o texto mantém contraste sobre qualquer papel de parede.
 private val TINTA = ColorProvider(Color(0xFF1F1A17))
 private val TINTA_SUAVE = ColorProvider(Color(0xFF5A4E47))
-private val LARANJA = ColorProvider(Color(0xFFA8381B))
 
 open class RedWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = RedWidget()
@@ -136,13 +135,14 @@ private fun Conteudo(e: Estado, periodo: Periodo) {
     val abrir = if (m != null) actionStartActivity<MainActivity>(actionParametersOf(MATERIA to m.id))
     else actionStartActivity<MainActivity>()
     val noite = periodo == Periodo.NOITE
+    val quem = e.personagem
     // texto ampliado: menos linhas, para o selo de rumor (última linha da nuvem) nunca ser cortado
     val grande = LocalContext.current.resources.configuration.fontScale >= 1.3f
 
     val rosto = @Composable { tamanho: Int ->
         Image(
-            ImageProvider(periodo.quadroWidget),
-            contentDescription = periodo.descricao,
+            ImageProvider(quem.quadroWidget(periodo)),
+            contentDescription = quem.descricao(periodo),
             modifier = GlanceModifier.size(tamanho.dp).clickable(actionStartActivity<MainActivity>()),
             contentScale = ContentScale.Fit,
         )
@@ -160,7 +160,7 @@ private fun Conteudo(e: Estado, periodo: Periodo) {
                 Text(m.titulo, style = TextStyle(color = TINTA, fontSize = 14.sp, fontWeight = FontWeight.Bold), maxLines = (if (alto) 4 else 2) / (if (grande) 2 else 1))
                 return@Column
             }
-            if (alto && !grande) Text(periodo.saudacao, style = TextStyle(color = LARANJA, fontSize = 12.sp, fontWeight = FontWeight.Bold), maxLines = 1)
+            if (alto && !grande) Text(periodo.saudacao, style = TextStyle(color = ColorProvider(Color(quem.corSaudacao)), fontSize = 12.sp, fontWeight = FontWeight.Bold), maxLines = 1)
             val linhasFala = when { alto -> if (grande) 1 else 3; grande -> 0; else -> 2 }
             if (linhasFala > 0) Text(m.chamada, style = TextStyle(color = TINTA_SUAVE, fontSize = 12.sp), maxLines = linhasFala)
             Text(m.titulo, style = TextStyle(color = TINTA, fontSize = 14.sp, fontWeight = FontWeight.Bold), maxLines = if (grande && !alto) 1 else 2)
@@ -202,7 +202,7 @@ private fun Conteudo(e: Estado, periodo: Periodo) {
 
 /**
  * Widget com relógio, em layout/relogio.xml: o TextClock se atualiza sozinho.
- * Aqui entram o quadro do Red, a fala (desenhada, por causa da fonte) e os toques.
+ * Aqui entram o quadro do personagem, a fala (desenhada, por causa da fonte) e os toques.
  */
 @Composable
 private fun ConteudoRelogio(e: Estado, periodo: Periodo) {
@@ -212,14 +212,15 @@ private fun ConteudoRelogio(e: Estado, periodo: Periodo) {
     val m = e.edicao?.manchete?.takeIf { !e.recusada }
     val aviso = aviso(e, m)
     val noite = periodo == Periodo.NOITE
+    val quem = e.personagem
     val fala = SpannableString("${periodo.saudacao} ${aviso ?: m!!.titulo}").apply {
-        setSpan(ForegroundColorSpan(0xFFA8381B.toInt()), 0, periodo.saudacao.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        setSpan(ForegroundColorSpan(quem.corSaudacao.toInt()), 0, periodo.saudacao.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
     }
     val imutavel = PendingIntent.FLAG_IMMUTABLE
     val app = Intent(ctx, MainActivity::class.java)
     val rv = RemoteViews(ctx.packageName, R.layout.relogio).apply {
-        setImageViewResource(R.id.red, periodo.quadroWidget)
-        setContentDescription(R.id.red, periodo.descricao)
+        setImageViewResource(R.id.red, quem.quadroWidget(periodo))
+        setContentDescription(R.id.red, quem.descricao(periodo))
         setImageViewResource(R.id.rabo, if (noite) R.drawable.pensamento_red else R.drawable.rabo_red)
         setViewVisibility(R.id.rabo_sombra, if (noite) View.GONE else View.VISIBLE) // as bolinhas já trazem a sombra
         val materia = m.takeIf { aviso == null }

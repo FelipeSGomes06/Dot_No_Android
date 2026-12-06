@@ -2,6 +2,8 @@
 
 O app lê a edição publicada em `GET /api/v1/edicao` ([CONTRATO_ANDROID.md](CONTRATO_ANDROID.md)), guarda a última edição e mostra o Red no app e num widget redimensionável. Ele só lê: não publica nem edita nada.
 
+**Personagem**: o Red é o padrão. Quem preferir pode trocar pelo **Dot** em "Quem conta as notícias?": na tela de conexão ou tocando no personagem no topo do app. A troca vale na hora para o app (cores rosa com o Dot) e para os dois widgets.
+
 ## Instalar e ver a primeira edição
 
 1. **APK**: `android/app/build/outputs/apk/release/app-release.apk`. Copie para o celular e abra (o Android pede para permitir "instalar apps desta fonte").
@@ -38,21 +40,22 @@ Precisa de JDK 17+ e do Android SDK (`local.properties` aponta `sdk.dir`; nesta 
 8. **Uma consulta por vez**: app, botão Atualizar e WorkManager passam pelo mesmo `Mutex`. Quem chega com uma consulta em andamento espera ela terminar e não repete.
 9. **Rede em segundo plano só com widget**: uma tarefa periódica única (`red-sincronizar`, `KEEP`) de 1 hora, só com rede, com backoff exponencial em falha passageira (até 3 tentativas). Duas instâncias do widget usam a mesma tarefa. Ao remover o último widget, ela e a da pose são canceladas. O app consulta sempre que volta para a frente (o `304` torna isso barato) e tem **Atualizar** e "puxar para atualizar".
 10. **Roupa do Red é local** (`Periodo.kt`), pelo relógio e fuso do celular: **manhã 5h–12h** (café, "Bom dia!"), **dia 12h–19h** (fone, "Boa tarde!"), **noite 19h–5h** (pijama, "Boa noite!"), os mesmos horários de `arte/README.md`. O período é recalculado ao abrir o app, a cada redesenho do widget e, com widget instalado, por um `OneTimeWorkRequest` sem restrição de rede agendado para a próxima troca (+1 min). Mudança de fuso ou de hora (`TIMEZONE_CHANGED`, `TIME_SET`) redesenha e reagenda. A sessão do Glance fica aberta alguns segundos entre atualizações e só recompõe quando algo que ela lê muda: por isso toda troca sobe o contador `trocaDeRoupa`, lido pelo widget e pela tela do app (sem ele, a segunda troca de fuso seguida não mudava a roupa). Não há alarme exato nem serviço: em Doze, a troca pode atrasar até a próxima janela de manutenção do Android. A troca não consulta o servidor e não muda o ETag.
-11. **Arte**: os 96 WebP originais de `arte/red3d/quadros/` entram no APK como `drawable-nodpi`, copiados no build por uma tarefa Gradle (não há cópia no Git; regerar a arte atualiza o app). O app anima a sequência do período em ordem a 12 fps (`quadros.json`), pausa fora da tela e mostra um quadro parado com "Remover animações" ligado. O widget usa um quadro estático por período: **`red_manha_05`** (vapor do café visível), **`red_normal_08`** (notas musicais dos dois lados) e **`red_noite_14`** (Zzz visível, olhos abertos). O ícone do app é o `red_normal_08` num ícone adaptativo; a prévia do seletor usa o `red_manha_05`.
+11. **Arte**: os 96 WebP originais de `arte/red3d/quadros/` e os 96 de `arte/dot3d/quadros/` entram no APK como `drawable-nodpi`, copiados no build por uma tarefa Gradle (não há cópia no Git; regerar a arte atualiza o app). O app anima a sequência do período em ordem a 12 fps (`quadros.json`), pausa fora da tela e mostra um quadro parado com "Remover animações" ligado. O widget usa um quadro estático por período: **`red_manha_05`** (vapor do café visível), **`red_normal_08`** (notas musicais dos dois lados) e **`red_noite_14`** (Zzz visível, olhos abertos); o Dot usa os mesmos números (`dot_manha_05`, `dot_normal_08`, `dot_noite_14`), fora da piscada dele. O ícone do app é o `red_normal_08` num ícone adaptativo; a prévia do seletor usa o `red_manha_05`.
 12. **Widget como nuvem de fala**: o Red solto no papel de parede e a notícia numa nuvem opaca clara com contorno escuro, para ter contraste sobre papel de parede claro ou escuro. À noite o rabinho vira bolinhas de pensamento. Compacto (< 250 dp de largura): rosto + manchete (até 4 linhas) + selo Rumor. Largo: fala do Red (2 linhas, 3 se alto), manchete (2 linhas), fonte, categoria e Rumor; com altura ≥ 180 dp entra a saudação. Textos em `sp`, com limite de linhas; com fonte do sistema ≥ 130% o widget corta pela metade as linhas da manchete e da fala (e tira a saudação), para o selo Rumor nunca sumir. No compacto, o selo Rumor fica ao lado do rosto, fora da nuvem. As etiquetas ficam retas: o RemoteViews não gira views.
 13. **Toque na manchete abre a matéria pelo ID.** Se a edição mudou e o ID não existe mais, o app abre a edição atual com "Essa matéria saiu da edição. Esta é a edição atual." Tocar no Red abre o app.
 14. **Integração testada contra o servidor real**: em vez de uma edição falsa embutida, os testes no emulador usaram o binário `dist/red` (o mesmo do VPS) rodando no WSL com banco descartável. Nada foi publicado no painel pessoal.
-15. **R8 nas duas variantes**: a `dev` também é otimizada (`isDebuggable = false`), para o teste no emulador passar pelo mesmo código encolhido do release. Os quadros são achados por nome (`getIdentifier`), então `res/raw/manter_quadros.xml` impede o encolhedor de removê-los. APK: cerca de 3,3 MB.
+15. **R8 nas duas variantes**: a `dev` também é otimizada (`isDebuggable = false`), para o teste no emulador passar pelo mesmo código encolhido do release. Os quadros são achados por nome (`getIdentifier`), então `res/raw/manter_quadros.xml` impede o encolhedor de removê-los. APK: cerca de 5 MB com os dois personagens (3,3 MB só com o Red).
+16. **Personagem é escolha do aparelho** (`Personagem.kt`): Red (padrão) ou Dot, guardado no mesmo DataStore como `personagem`. Reconectar ou trocar de servidor apaga a edição, mas mantém o personagem. Ele entra no `Estado`, então trocar redesenha os widgets pelo mesmo caminho de uma edição nova. Por personagem mudam os quadros, a descrição para leitor de tela ("Dot de touca, com sono"), a cor da saudação no balão (laranja `#A8381B` ou rosa `#B0246E`) e o esquema de cores do app. Não mudam: o nome e o ícone do app, os nomes e as prévias dos widgets no seletor, que continuam do Red.
 
 ## Testes: o que rodou e onde
 
-**JVM** (`./gradlew testDebugUnitTest`, 20 testes, todos passando):
+**JVM** (`./gradlew testDebugUnitTest`, 22 testes, todos passando):
 
 | Arquivo | O que cobre |
 |---|---|
 | `ContratoTest` (5) | lê `testes/exemplo-edicao.json`; manchete por `manchete_id`, ordem publicada, rumor, edição vazia, corpos inválidos recusados |
-| `RedTest` (8) | Bearer e gravação atômica; **200 → 304 → 200** com `If-None-Match`; erro de servidor, corpo inválido e servidor fora do ar mantêm a edição; 401 para de consultar; trocar de conexão apaga os dados; mensagens em português; release só aceita HTTPS |
-| `PeriodoTest` (7) | limites 5h/12h/19h (de 4:59:59 para 5:00 e assim por diante, mais meia-noite), troca de fuso, horário de verão de Nova York, próxima troca, quantidade de quadros igual à da pasta da arte, datas "hoje/ontem" |
+| `RedTest` (9) | Bearer e gravação atômica; **200 → 304 → 200** com `If-None-Match`; erro de servidor, corpo inválido e servidor fora do ar mantêm a edição; 401 para de consultar; trocar de conexão apaga os dados; o personagem começa no Red e continua o escolhido depois de reconectar; mensagens em português; release só aceita HTTPS |
+| `PeriodoTest` (8) | limites 5h/12h/19h (de 4:59:59 para 5:00 e assim por diante, mais meia-noite), troca de fuso, horário de verão de Nova York, próxima troca, quadros do Red e do Dot iguais aos das pastas da arte, personagem guardado ou padrão, datas "hoje/ontem" |
 
 **Emulador** (Pixel 7, Android 16, APK `dev` com R8, contra o `dist/red` local no WSL):
 
@@ -67,7 +70,7 @@ Precisa de JDK 17+ e do Android SDK (`local.properties` aponta `sdk.dir`; nesta 
 - Credencial revogada no servidor: app pede reconexão e mantém a edição, widget pede reconexão, nenhuma consulta nova chega ao servidor. Credencial nova reconecta.
 - APK **release** (`br.redzin.app`) instalado: abre, recusa `http://` com a mensagem de HTTPS antes de ir à rede e o widget mostra "Toque para me conectar". A assinatura foi conferida com `apksigner verify`. O token de teste não aparece em nenhum dos dois APKs.
 
-**Não testado**: o VPS real (o domínio `red.SEU-DOMINIO` ainda é um marcador e não há credencial do painel pessoal), HTTPS de ponta a ponta, celular físico, Doze real (só a lógica de agendamento) e consumo de bateria (nada foi medido).
+**Não testado**: a escolha de personagem e o Dot no app e nos widgets foram compilados (`assembleDebug`) e cobertos pelos testes de JVM, mas não rodaram em emulador nem em celular (a máquina onde entraram não tinha aceleração para emulador). Também não testados: o VPS real (o domínio `red.SEU-DOMINIO` ainda é um marcador e não há credencial do painel pessoal), HTTPS de ponta a ponta, celular físico, Doze real (só a lógica de agendamento) e consumo de bateria (nada foi medido).
 
 ## Limites conhecidos
 

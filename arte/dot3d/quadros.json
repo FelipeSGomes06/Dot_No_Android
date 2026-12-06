@@ -1,0 +1,5 @@
+{
+  "fps": 12,
+  "tamanho": 384,
+  "estados": { "manha": 2.5, "normal": 2.5, "noite": 3 }
+}

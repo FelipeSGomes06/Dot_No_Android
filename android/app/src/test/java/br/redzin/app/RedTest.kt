@@ -148,6 +148,20 @@ class RedTest {
         assertEquals("\"vazia\"", servidor.takeRequest().headers["If-None-Match"])
     }
 
+    @Test fun personagemComecaNoRedEFicaAoReconectar() = runBlocking {
+        assertEquals(Personagem.RED, red.estado.first().personagem)
+        red.escolherPersonagem(Personagem.DOT)
+        assertEquals(Personagem.DOT, red.estado.first().personagem)
+        conectar()
+        servidor.enqueue(ok(real, "\"v1\""))
+        assertNull(red.conectar(endereco, "redl_" + "b".repeat(64))) // conexão nova apaga a edição, não o personagem
+        val e = red.estado.first()
+        assertEquals(Personagem.DOT, e.personagem)
+        assertTrue(e.conectado)
+        red.escolherPersonagem(Personagem.RED)
+        assertEquals(Personagem.RED, red.estado.first().personagem)
+    }
+
     @Test fun mensagensDeConexaoEmPortugues() = runBlocking {
         assertTrue(red.conectar("http://red.exemplo.com", token)!!.contains("HTTPS"))
         assertTrue(red.conectar("não é url", token)!!.contains("Endereço inválido"))

@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Dot 3D: modelo e gerador de quadros</title>
+<style>
+body{font:15px/1.5 system-ui,sans-serif;margin:24px}
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+button{font:inherit;padding:6px 12px;border:1px solid #b9b2a8;border-radius:8px;background:#fff;color:inherit;cursor:pointer}
+button.on{background:#1f1b17;color:#fff}
+canvas{display:block;width:384px;height:384px;border-radius:16px;background:repeating-conic-gradient(#ddd 0 25%,#fff 0 50%) 0 0/24px 24px}
+</style>
+</head>
+<body>
+<div class="bar">
+<button data-estado="manha">Bom dia</button>
+<button data-estado="normal" class="on">Normal</button>
+<button data-estado="noite">Boa noite</button>
+<button id="gerar">Gerar quadros</button>
+<span id="status" role="status"></span>
+</div>
+<div id="palco"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+// O Dot no acabamento Veludo, escolhido na prévia (previa.html). Mesmos estados, durações e luzes do Red.
+(async function(){
+const status=document.getElementById('status');
+const spec=await fetch('quadros.json').then(r=>r.json());
+const T=THREE;
+// desenha no dobro do tamanho e reduz ao gravar: o pelo fino sai sem serrilhado
+const R=new T.WebGLRenderer({antialias:true,alpha:true,preserveDrawingBuffer:true});
+R.setPixelRatio(1);R.setSize(spec.tamanho*2,spec.tamanho*2,false);R.outputEncoding=T.sRGBEncoding;R.setClearColor(0x000000,0);
+document.getElementById('palco').appendChild(R.domElement);
+const reduzido=document.createElement('canvas');reduzido.width=reduzido.height=spec.tamanho;
+const rx=reduzido.getContext('2d');rx.imageSmoothingQuality='high';
+const cena=new T.Scene();
+const cam=new T.PerspectiveCamera(32,1,0.1,50);cam.position.set(0,0.5,6.5);cam.lookAt(0,0.36,0);
+const hemi=new T.HemisphereLight(0xfff4e6,0x30243a,0.85);cena.add(hemi);
+const luz=new T.DirectionalLight(0xffffff,1);luz.position.set(-3,4,5);cena.add(luz);
+const contra=new T.DirectionalLight(0x8899ff,0.45);contra.position.set(3,1.5,-4);cena.add(contra);
+const C=h=>new T.Color(h).convertSRGBToLinear();
+const M=(h,r,m)=>new T.MeshStandardMaterial({color:C(h),roughness:r??0.5,metalness:m??0});
+function textura(w,h,f){const c=document.createElement('canvas');c.width=w;c.height=h;f(c.getContext('2d'));const t=new T.CanvasTexture(c);t.encoding=T.sRGBEncoding;return t;}
+const texFumaca=textura(64,64,x=>{const g=x.createRadialGradient(32,32,0,32,32,32);g.addColorStop(0,'rgba(235,228,220,0.9)');g.addColorStop(1,'rgba(235,228,220,0)');x.fillStyle=g;x.fillRect(0,0,64,64);});
+const texTxt=(s,cor)=>textura(128,128,x=>{x.fillStyle=cor;x.font='500 92px sans-serif';x.textAlign='center';x.textBaseline='middle';x.fillText(s,64,70);});
+
+const dot=new T.Group();cena.add(dot);
+const corpo=new T.Group();dot.add(corpo);
+const A=1,B=0.97,Z=0.93; // semieixos do corpo
+const sup=d=>d.clone().multiplyScalar(1/Math.hypot(d.x/A,d.y/B,d.z/Z));
+function elipsoide(a,b,c,ws,hs){const g=new T.SphereGeometry(1,ws,hs),p=g.attributes.position,n=g.attributes.normal,v=new T.Vector3();
+for(let i=0;i<p.count;i++){v.fromBufferAttribute(p,i);p.setXYZ(i,v.x*a,v.y*b,v.z*c);v.set(v.x/a,v.y/b,v.z/c).normalize();n.setXYZ(i,v.x,v.y,v.z);}return g;}
+
+// pelo em camadas: cada casca sobe um pouco na normal e só mantém os fios mais altos que ela.
+// Os fios ficam presos ao corpo (uSpace), então não escorregam quando ele balança.
+const PELO={comprimento:0.05,densidade:130,raiz:0x8c1c5b,ponta:0xe968b1,brilho:0.4,gravidade:0.1};
+const N=24;
+const U={uMasc:{value:0.45},uLen:{value:PELO.comprimento},uDens:{value:PELO.densidade},uGrav:{value:PELO.gravidade},uSheen:{value:PELO.brilho},
+uRoot:{value:C(PELO.raiz)},uTip:{value:C(PELO.ponta)},uSpace:{value:new T.Matrix4()},
+uOC:{value:[new T.Vector3(),new T.Vector3()]},uOU:{value:[new T.Vector3(),new T.Vector3()]},uOV:{value:[new T.Vector3(),new T.Vector3()]}};
+const COMUM='uniform float uH,uLen,uDens,uGrav,uSheen,uMasc;uniform vec3 uRoot,uTip;uniform mat4 uSpace;varying vec3 vBase,vN;\n';
+const VERT=`vBase=(uSpace*modelMatrix*vec4(position,1.)).xyz;vN=normalize(mat3(uSpace*modelMatrix)*objectNormal);
+vec3 dobra=vec3(sin(vBase.y*7.+vBase.x*3.),cos(vBase.z*6.+vBase.y*2.),sin(vBase.x*5.+vBase.z*4.))*.3;
+transformed+=objectNormal*uH*uLen+(dobra+vec3(0.,-uGrav,0.))*uH*uH*uLen;`;
+// fios: células 3D com espessura medida no plano da pele; o pelo encurta em volta dos olhos e dos risquinhos
+const FRAG=`uniform vec3 uOC[2],uOU[2],uOV[2];
+float h13(vec3 p){p=fract(p*.1031);p+=dot(p,p.zyx+31.32);return fract((p.x+p.y)*p.z);}
+float vn(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+return mix(mix(mix(h13(i),h13(i+vec3(1.,0.,0.)),f.x),mix(h13(i+vec3(0.,1.,0.)),h13(i+vec3(1.,1.,0.)),f.x),f.y),
+mix(mix(h13(i+vec3(0.,0.,1.)),h13(i+vec3(1.,0.,1.)),f.x),mix(h13(i+vec3(0.,1.,1.)),h13(i+vec3(1.,1.,1.)),f.x),f.y),f.z);}
+float camada(vec3 q,vec3 n){vec3 c=floor(q),f=fract(q)-.5;f-=n*dot(f,n);return mix(.45,1.,h13(c))*(1.-length(f)/.62);}
+float segd(vec2 p,vec2 a,vec2 b){vec2 pa=p-a,ba=b-a;return length(pa-ba*clamp(dot(pa,ba)/dot(ba,ba),0.,1.));}
+float mascara(vec3 b){vec3 d=normalize(b);float m=1.;
+for(int i=0;i<2;i++){if(dot(d,uOC[i])<.6)continue;vec2 p=vec2(dot(d,uOU[i]),dot(d,uOV[i]));float s=i==0?-1.:1.;
+m=min(m,smoothstep(1.,1.5,length(p/vec2(.145,.235))));m=min(m,smoothstep(.03,.075,segd(p,vec2(s*.06,.024),vec2(s*.42,.045))));}
+return m;}
+float pelo(vec3 b){vec3 n=normalize(vN);mat3 r=mat3(.8,.36,.48,-.6,.48,.64,0.,-.8,.6);float s=max(camada(b*uDens,n),camada(r*b*uDens*1.13+5.7,r*n));
+return s*mix(.6,1.12,vn(b*7.))*mix(1.-uMasc,1.,mascara(b));}
+`;
+function matPelo(h){const m=new T.MeshStandardMaterial({roughness:0.92});const uH={value:h};
+m.onBeforeCompile=s=>{Object.assign(s.uniforms,U);s.uniforms.uH=uH;
+s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\n'+COMUM).replace('#include <begin_vertex>','#include <begin_vertex>\n'+VERT);
+s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\n'+COMUM+FRAG)
+.replace('vec4 diffuseColor = vec4( diffuse, opacity );','vec4 diffuseColor=vec4(diffuse,opacity);\n{float s=pelo(vBase);if(uH>0.&&uH>s)discard;diffuseColor.rgb=mix(uRoot,uTip,pow(uH,.8))*(.9+.2*h13(floor(vBase*uDens)+3.1));}')
+.replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance+=uTip*uSheen*pow(1.-saturate(dot(normal,normalize(vViewPosition))),2.)*(.3+.7*uH);');
+};return m;}
+const mats=[...Array(N+1)].map((_,i)=>matPelo(i/N));
+function peludo(geo,pai){const g=new T.Group();mats.forEach(m=>g.add(new T.Mesh(geo,m)));pai.add(g);return g;}
+peludo(elipsoide(A,B,Z,72,48),corpo);
+const gOrelha=elipsoide(0.28,0.38,0.2,36,24);
+for(const [x,y,z,rz] of [[-0.17,1.2,-0.26,0.1],[0.5,1.05,-0.26,-0.45]]){const o=new T.Group();o.position.set(x,y,z);o.rotation.z=rz;peludo(gOrelha,o);corpo.add(o);}
+
+// olhos: ovais pretos com o risquinho para fora, assentados no pelo; à noite, fechados
+const preto=M(0x0c0b0c,0.38,0.08),fosco=M(0x0c0b0c,0.8);
+const ovais=new T.Group(),arcos=new T.Group();corpo.add(ovais,arcos);
+const assenta=PELO.comprimento*0.55; // quanto as peças do rosto sobem para ficar na altura do pelo
+function decalque(geo,d,u,v){const p=geo.attributes.position,w=new T.Vector3();
+for(let i=0;i<p.count;i++){w.copy(d).addScaledVector(u,p.getX(i)).addScaledVector(v,p.getY(i)).normalize();const q=sup(w).addScaledVector(w,p.getZ(i)+assenta);p.setXYZ(i,q.x,q.y,q.z);}
+geo.computeVertexNormals();return geo;}
+const EXT={depth:0.024,bevelEnabled:false,curveSegments:20};
+[-1,1].forEach((s,i)=>{
+const d=new T.Vector3(s*0.28,0.17,0.94).normalize();
+const v=new T.Vector3(0,1,0).addScaledVector(d,-d.y).normalize(),u=new T.Vector3().crossVectors(v,d);
+U.uOC.value[i].copy(d);U.uOU.value[i].copy(u);U.uOV.value[i].copy(v);
+const ov=new T.Mesh(new T.SphereGeometry(1,40,24),preto);ov.scale.set(0.135,0.22,0.06);ov.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(u,v,d));
+ov.position.copy(sup(d)).addScaledVector(d,assenta-0.01);ovais.add(ov);
+// risquinho: de dia sai do meio do olho; à noite acompanha a ponta do olho fechado
+for(const [pai,y0,y1,yt,x0] of [[ovais,0.056,-0.008,0.046,0.04],[arcos,0.002,-0.03,0.016,0.1]]){
+const sa=new T.Shape();sa.moveTo(s*x0,y0);sa.quadraticCurveTo(s*0.26,y0+0.003,s*0.44,yt);sa.quadraticCurveTo(s*0.26,y1+0.02,s*x0,y1);sa.lineTo(s*x0,y0);
+pai.add(new T.Mesh(decalque(new T.ExtrudeGeometry(sa,EXT),d,u,v),fosco));
+}
+const sh=new T.Shape(),cima=[],baixo=[];
+for(let k=0;k<=18;k++){const t=-1+k/9,x=t*0.13,y=-0.01-0.075*(1-t*t),e=0.021*(0.35+0.65*Math.sqrt(1-t*t));cima.push([x,y+e]);baixo.push([x,y-e]);}
+sh.moveTo(...cima[0]);cima.slice(1).forEach(p=>sh.lineTo(...p));baixo.reverse().forEach(p=>sh.lineTo(...p));
+arcos.add(new T.Mesh(decalque(new T.ExtrudeGeometry(sh,EXT),d,u,v),preto));
+});
+const olhosAbertos=ovais.children.filter(m=>m.geometry.type==='SphereGeometry');
+
+const fones=new T.Group();corpo.add(fones);
+const pretoF=M(0x1b1a1c,0.36,0.15),almofada=M(0x0f0e10,0.9);
+const arco=new T.Mesh(new T.TorusGeometry(1.22,0.058,16,72,Math.PI),pretoF);arco.position.y=0.06;fones.add(arco);
+for(const s of[-1,1]){
+const c=new T.Mesh(new T.CylinderGeometry(0.31,0.31,0.2,40),pretoF);c.rotation.z=Math.PI/2;c.position.set(s*1.2,0.03,0);fones.add(c);
+const tampa=new T.Mesh(new T.SphereGeometry(0.31,32,16),pretoF);tampa.scale.set(0.32,1,1);tampa.position.set(s*1.3,0.03,0);fones.add(tampa);
+const pad=new T.Mesh(new T.TorusGeometry(0.235,0.08,14,36),almofada);pad.rotation.y=Math.PI/2;pad.position.set(s*1.08,0.03,0);fones.add(pad);
+}
+
+// touca de dormir: as orelhas passam por ela
+const touca=new T.Group();corpo.add(touca);
+const texListra=textura(8,64,x=>{for(let i=0;i<8;i++){x.fillStyle=i%2?'#9a84ea':'#6249b8';x.fillRect(0,i*8,8,8);}});texListra.magFilter=T.NearestFilter;
+touca.add(new T.Mesh(new T.SphereGeometry(1,56,24,0,Math.PI*2,0,1.12),new T.MeshStandardMaterial({map:texListra,roughness:0.85})));
+const aba=new T.Mesh(new T.TorusGeometry(Math.sin(1.12),0.085,16,64),M(0xf4eee3,0.9));aba.rotation.x=Math.PI/2;aba.position.y=Math.cos(1.12);touca.add(aba);
+const kt=PELO.comprimento*0.8+0.03;touca.scale.set(A+kt,B+kt,Z+kt);touca.rotation.set(-0.32,0,0.06);
+
+const caneca=new T.Group();corpo.add(caneca);
+caneca.add(new T.Mesh(new T.CylinderGeometry(0.24,0.22,0.46,32),M(0xf4eee3,0.35)));
+caneca.add(new T.Mesh(new T.CylinderGeometry(0.246,0.236,0.09,32),M(0xdc4f9a,0.5)));
+const alca=new T.Mesh(new T.TorusGeometry(0.12,0.035,10,24,Math.PI),M(0xf4eee3,0.35));alca.rotation.z=-Math.PI/2;alca.position.x=0.23;caneca.add(alca);
+const cafe=new T.Mesh(new T.CylinderGeometry(0.21,0.21,0.02,32),M(0x5a3622,0.3));cafe.position.y=0.22;caneca.add(cafe);
+caneca.position.set(1.02,-0.86,0.74);caneca.rotation.y=-0.5;
+
+// partículas: cada uma sobe uma vez por loop, para o loop fechar sem emenda
+const gZ=new T.Group();dot.add(gZ);const gNotas=new T.Group();dot.add(gNotas);
+const parts=[];
+function solta(pai,tex,n,base,sobe,dx,esc,op,off0){for(let i=0;i<n;i++){const s=new T.Sprite(new T.SpriteMaterial({map:tex,transparent:true,depthWrite:false}));pai.add(s);parts.push({s,off:(off0||0)+i/n,base,sobe,dx,esc,op});}}
+solta(gZ,texTxt('Z','#b9a8f2'),3,[-1,1.05,0.4],0.85,-0.35,0.4,1);
+const nota=texTxt('♪','#f7a6d2');
+solta(gNotas,nota,2,[-1.3,0.45,0.1],0.75,-0.2,0.32,0.9);
+solta(gNotas,nota,2,[1.3,0.45,0.1],0.75,0.2,0.32,0.9,0.25);
+solta(caneca,texFumaca,4,[0,0.32,0],0.75,0.06,0.3,0.8);
+
+const luzes={manha:[0xfff0d6,1.2,0.95],normal:[0xffffff,1.0,0.85],noite:[0xa9b8ff,0.75,0.65]};
+function aplica(e){
+fones.visible=e!=='noite';gNotas.visible=e==='normal';
+touca.visible=gZ.visible=e==='noite';caneca.visible=e==='manha';
+ovais.visible=e!=='noite';arcos.visible=e==='noite';U.uMasc.value=e==='noite'?0.25:0.45;
+const L=luzes[e];luz.color.setHex(L[0]);luz.intensity=L[1];hemi.intensity=L[2];
+}
+// pose no instante t (segundos, 0 <= t < duração do loop): tudo periódico na duração do loop
+function pose(e,t){
+const L=spec.estados[e],A=2*Math.PI*t/L;let bob=0,tz=0,tx=0,sy=1;
+if(e==='normal'){const w=Math.sin(2*A),b=Math.abs(w);bob=b*0.09;tz=w*0.06;tx=(1-b)*0.06;sy=1+(b-0.5)*0.035;}
+else if(e==='manha'){bob=Math.sin(2*A)*0.05;tz=Math.sin(A)*0.05;sy=1+Math.sin(2*A)*0.015;}
+else{bob=Math.sin(A)*0.03;tz=0.12+Math.sin(A)*0.02;tx=0.1;sy=1+Math.sin(A)*0.028;}
+corpo.position.y=bob;corpo.rotation.z=tz;corpo.rotation.x=tx;
+const q=1/Math.sqrt(sy);corpo.scale.set(q,sy,q);
+dot.rotation.y=0.1+Math.sin(A)*0.1;
+// uma piscada por loop, longe dos quadros parados do widget (05, 08 e 14)
+const pisca=e!=='noite'&&t>1.55&&t<1.7?1-0.9*Math.sin(Math.PI*(t-1.55)/0.15):1;
+for(const o of olhosAbertos)o.scale.y=0.22*pisca;
+for(const k of parts){const f=(t/L+k.off)%1;k.s.position.set(k.base[0]+k.dx*f+Math.sin(f*6+k.off*9)*0.05,k.base[1]+k.sobe*f,k.base[2]);k.s.material.opacity=Math.sin(f*Math.PI)*k.op;const s=k.esc*(0.6+0.7*f);k.s.scale.set(s,s,1);}
+}
+function desenha(){cena.updateMatrixWorld();U.uSpace.value.copy(corpo.matrixWorld).invert();R.render(cena,cam);}
+
+let estado='normal',gerando=false;
+const botoes=[...document.querySelectorAll('[data-estado]')];
+for(const b of botoes)b.addEventListener('click',()=>{estado=b.dataset.estado;for(const o of botoes)o.classList.toggle('on',o===b);if(!gerando)aplica(estado);});
+aplica(estado);
+function quadro(now){if(!gerando){pose(estado,(now/1000)%spec.estados[estado]);desenha();}requestAnimationFrame(quadro);}
+requestAnimationFrame(quadro);
+
+document.getElementById('gerar').addEventListener('click',async()=>{
+if(gerando)return;gerando=true;let feitos=0;
+try{
+for(const e of Object.keys(spec.estados)){
+aplica(e);const n=Math.round(spec.estados[e]*spec.fps);
+for(let i=0;i<n;i++){
+pose(e,i/spec.fps);desenha();
+rx.clearRect(0,0,spec.tamanho,spec.tamanho);rx.drawImage(R.domElement,0,0,spec.tamanho,spec.tamanho);
+const blob=await new Promise(r=>reduzido.toBlob(r,'image/png'));
+const resp=await fetch(`quadro?estado=${e}&n=${i}`,{method:'POST',body:blob});
+if(!resp.ok)throw new Error(`${e} quadro ${i}: HTTP ${resp.status}`);
+feitos++;status.textContent=`Gerando ${e}: ${i+1} de ${n}`;
+}}
+status.textContent=`Pronto: ${feitos} quadros salvos.`;
+}catch(err){status.textContent=`Falhou: ${err.message}`;}
+finally{gerando=false;aplica(estado);}
+});
+})();
+</script>
+</body>
+</html>

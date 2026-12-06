@@ -7,7 +7,10 @@ import android.content.Intent
 import android.graphics.BitmapFactory
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -24,10 +27,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.TextObfuscationMode
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -58,10 +64,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontStyle
@@ -86,7 +94,7 @@ import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 
-private const val FPS = 12 // arte/red3d/quadros.json
+private const val FPS = 12 // arte/red3d/quadros.json e arte/dot3d/quadros.json
 
 // o Scaffold já desconta a barra de status
 private val SEM_INSETS = WindowInsets(0, 0, 0, 0)
@@ -101,6 +109,8 @@ fun App(red: Red, pedido: MutableState<String?>) {
     val snackbar = remember { SnackbarHostState() }
     val escopo = rememberCoroutineScope()
     val periodo = periodoAtual()
+    val personagem = e.personagem
+    val escolher: (Personagem) -> Unit = { escopo.launch { red.escolherPersonagem(it) } }
 
     fun atualizar(manual: Boolean) = escopo.launch {
         atualizando = manual
@@ -129,9 +139,10 @@ fun App(red: Red, pedido: MutableState<String?>) {
     }
 
     val materia = aberta?.let { e.edicao?.materia(it) }
-    Scaffold(snackbarHost = { SnackbarHost(snackbar) }) { margens ->
+    // as cores seguem o personagem: laranja com o Red, rosa com o Dot
+    MaterialTheme(colorScheme = esquemaDeCores(personagem, isSystemInDarkTheme())) { Scaffold(snackbarHost = { SnackbarHost(snackbar) }) { margens ->
         when {
-            !e.conectado || reconectar -> TelaConexao(red, periodo, margens, voltar = if (e.conectado) ({ reconectar = false }) else null) {
+            !e.conectado || reconectar -> TelaConexao(red, personagem, periodo, margens, escolher, voltar = if (e.conectado) ({ reconectar = false }) else null) {
                 reconectar = false
                 aberta = null
             }
@@ -139,9 +150,9 @@ fun App(red: Red, pedido: MutableState<String?>) {
                 BackHandler { aberta = null }
                 TelaMateria(materia, margens, voltar = { aberta = null }, erro = { escopo.launch { snackbar.showSnackbar(it) } })
             }
-            else -> TelaInicio(e, periodo, margens, atualizando, atualizar = { atualizar(manual = true) }, abrir = { aberta = it }, reconectar = { reconectar = true })
+            else -> TelaInicio(e, periodo, margens, atualizando, escolher, atualizar = { atualizar(manual = true) }, abrir = { aberta = it }, reconectar = { reconectar = true })
         }
-    }
+    } }
 }
 
 /** Período do relógio; recalculado ao voltar para o app e na hora da troca enquanto ele estiver aberto. */
@@ -165,16 +176,16 @@ private fun periodoAtual(): Periodo {
 
 /** Anima os quadros WebP originais em ordem. Para fora da tela e respeita "remover animações". */
 @Composable
-fun RedAnimado(periodo: Periodo, modifier: Modifier = Modifier) {
+fun PersonagemAnimado(personagem: Personagem, periodo: Periodo, modifier: Modifier = Modifier) {
     val ctx = LocalContext.current
-    val ids = remember(periodo) {
-        IntArray(periodo.quadros) { ctx.resources.getIdentifier("red_${periodo.pasta}_${it.toString().padStart(2, '0')}", "drawable", ctx.packageName) }
+    val ids = remember(personagem, periodo) {
+        IntArray(periodo.quadros) { ctx.resources.getIdentifier(personagem.quadro(periodo, it), "drawable", ctx.packageName) }
     }
     val animar = remember { Settings.Global.getFloat(ctx.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f }
     val quadros by produceState<List<ImageBitmap>?>(null, ids, animar) {
         value = if (animar) withContext(Dispatchers.Default) { ids.map { BitmapFactory.decodeResource(ctx.resources, it).asImageBitmap() } } else null
     }
-    var i by remember(periodo) { mutableIntStateOf(0) }
+    var i by remember(personagem, periodo) { mutableIntStateOf(0) }
     val ciclo = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(quadros) {
         val n = quadros?.size ?: return@LaunchedEffect
@@ -186,8 +197,30 @@ fun RedAnimado(periodo: Periodo, modifier: Modifier = Modifier) {
         }
     }
     val q = quadros
-    if (q == null) Image(painterResource(ids[0]), periodo.descricao, modifier)
-    else Image(q[i], periodo.descricao, modifier)
+    if (q == null) Image(painterResource(ids[0]), personagem.descricao(periodo), modifier)
+    else Image(q[i], personagem.descricao(periodo), modifier)
+}
+
+/** Red ou Dot, lado a lado; a escolha vale na hora para o app e os widgets. */
+@Composable
+private fun EscolhaPersonagem(atual: Personagem, periodo: Periodo, escolher: (Personagem) -> Unit, tamanho: Int = 88) {
+    Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        for (p in Personagem.entries) {
+            val escolhido = p == atual
+            val forma = MaterialTheme.shapes.large
+            Surface(
+                shape = forma,
+                color = if (escolhido) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+                border = if (escolhido) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
+                modifier = Modifier.weight(1f).clip(forma).selectable(selected = escolhido, role = Role.RadioButton, onClick = { escolher(p) }),
+            ) {
+                Column(Modifier.padding(vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Image(painterResource(p.quadroWidget(periodo)), contentDescription = null, modifier = Modifier.size(tamanho.dp))
+                    Text(p.nome, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -196,6 +229,7 @@ private fun TelaInicio(
     periodo: Periodo,
     margens: PaddingValues,
     atualizando: Boolean,
+    escolher: (Personagem) -> Unit,
     atualizar: () -> Unit,
     abrir: (String) -> Unit,
     reconectar: () -> Unit,
@@ -203,7 +237,7 @@ private fun TelaInicio(
     Column(Modifier.fillMaxSize().padding(margens)) {
         TopAppBar(
             windowInsets = SEM_INSETS,
-            title = { Text("Red") },
+            title = { Text(e.personagem.nome) },
             actions = {
                 TextButton(onClick = atualizar, enabled = !atualizando) { Text("Atualizar") }
                 TextButton(onClick = reconectar) { Text("Conexão") }
@@ -213,7 +247,7 @@ private fun TelaInicio(
             val ed = e.edicao
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 item {
-                    Cabecalho(periodo, ed?.manchete?.chamada ?: when {
+                    Cabecalho(e.personagem, periodo, escolher, ed?.manchete?.chamada ?: when {
                         !e.temCorpo -> "Ainda não consegui buscar a edição."
                         else -> "Ainda não publiquei nenhuma edição. Quando eu publicar, ela aparece aqui e no widget."
                     })
@@ -224,7 +258,7 @@ private fun TelaInicio(
                     Aviso(if (e.temCorpo) "Sem conexão agora. Mostrando a última edição salva." else e.falha, "Tentar de novo", atualizar)
                 }
                 if (ed != null) {
-                    item { Rotulo("Destaque do Red") }
+                    item { Rotulo("Destaque do ${e.personagem.nome}") }
                     item { CartaoMateria(ed.manchete, destaque = true) { abrir(ed.manchete.id) } }
                     if (ed.outras.isNotEmpty()) item { Rotulo("Outras matérias") }
                     items(ed.outras, key = { it.id }) { m -> CartaoMateria(m, destaque = false) { abrir(m.id) } }
@@ -244,9 +278,17 @@ private fun TelaInicio(
 }
 
 @Composable
-private fun Cabecalho(periodo: Periodo, fala: String) {
+private fun Cabecalho(personagem: Personagem, periodo: Periodo, escolher: (Personagem) -> Unit, fala: String) {
+    var escolhendo by rememberSaveable { mutableStateOf(false) }
+    if (escolhendo) AlertDialog(
+        onDismissRequest = { escolhendo = false },
+        confirmButton = { TextButton(onClick = { escolhendo = false }) { Text("Pronto") } },
+        title = { Text("Quem conta as notícias?") },
+        text = { EscolhaPersonagem(personagem, periodo, escolher) },
+    )
     Row(verticalAlignment = Alignment.CenterVertically) {
-        RedAnimado(periodo, Modifier.size(132.dp))
+        // tocar no personagem abre a troca (também dá para trocar em Conexão)
+        PersonagemAnimado(personagem, periodo, Modifier.size(132.dp).clickable(onClickLabel = "Trocar personagem") { escolhendo = true })
         Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.weight(1f)) {
             Column(Modifier.padding(14.dp)) {
                 Text(periodo.saudacao, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
@@ -320,7 +362,7 @@ private fun TelaMateria(m: Materia, margens: PaddingValues, voltar: () -> Unit, 
 }
 
 @Composable
-private fun TelaConexao(red: Red, periodo: Periodo, margens: PaddingValues, voltar: (() -> Unit)?, conectado: () -> Unit) {
+private fun TelaConexao(red: Red, personagem: Personagem, periodo: Periodo, margens: PaddingValues, escolher: (Personagem) -> Unit, voltar: (() -> Unit)?, conectado: () -> Unit) {
     var endereco by rememberSaveable { mutableStateOf("") }
     val token = remember { TextFieldState() } // fora do estado salvo: o token não vai para o Bundle
     var mostrar by remember { mutableStateOf(false) }
@@ -333,7 +375,9 @@ private fun TelaConexao(red: Red, periodo: Periodo, margens: PaddingValues, volt
         Modifier.fillMaxSize().padding(margens).imePadding().verticalScroll(rememberScrollState()).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        RedAnimado(periodo, Modifier.size(140.dp).align(Alignment.CenterHorizontally))
+        PersonagemAnimado(personagem, periodo, Modifier.size(140.dp).align(Alignment.CenterHorizontally))
+        Text("Quem conta as notícias?", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+        EscolhaPersonagem(personagem, periodo, escolher, tamanho = 64)
         Text("${periodo.saudacao} Vamos me conectar ao seu painel.", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
         Text("1. No painel, abra Credenciais, dê um nome a este celular e toque em Criar credencial.\n2. Copie o token (ele aparece uma vez só).\n3. Cole aqui o endereço do painel e o token.")
         OutlinedTextField(

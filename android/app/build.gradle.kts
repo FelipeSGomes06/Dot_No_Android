@@ -58,20 +58,20 @@ android {
     }
 }
 
-// Empacota os quadros WebP originais de arte/red3d/quadros como drawables, sem copiar a arte para o Git.
+// Empacota os quadros WebP originais dos personagens (arte/red3d e arte/dot3d) como drawables, sem copiar a arte para o Git.
 abstract class CopiarQuadros : DefaultTask() {
-    @get:InputDirectory abstract val origem: DirectoryProperty
+    @get:InputFiles @get:PathSensitive(PathSensitivity.RELATIVE) abstract val origens: ConfigurableFileCollection
     @get:OutputDirectory abstract val saida: DirectoryProperty
 
     @TaskAction
     fun copiar() {
         val destino = saida.get().dir("drawable-nodpi").asFile.apply { deleteRecursively(); mkdirs() }
-        origem.get().asFile.walk().filter { it.extension == "webp" }.forEach { it.copyTo(File(destino, it.name)) }
+        origens.asFileTree.filter { it.extension == "webp" }.forEach { it.copyTo(File(destino, it.name)) }
     }
 }
 
 val copiarQuadros = tasks.register<CopiarQuadros>("copiarQuadros") {
-    origem.set(rootProject.file("../arte/red3d/quadros"))
+    origens.from(rootProject.file("../arte/red3d/quadros"), rootProject.file("../arte/dot3d/quadros"))
 }
 
 androidComponents {

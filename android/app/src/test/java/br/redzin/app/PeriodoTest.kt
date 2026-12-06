@@ -59,10 +59,19 @@ class PeriodoTest {
     }
 
     @Test fun quadrosEmpacotadosBatemComAArte() {
-        for (p in Periodo.entries) {
-            val nomes = File("../../arte/red3d/quadros/${p.pasta}").list()!!.filter { it.endsWith(".webp") }.sorted()
-            assertEquals(p.name, (0 until p.quadros).map { "red_${p.pasta}_${it.toString().padStart(2, '0')}.webp" }, nomes)
+        for (quem in Personagem.entries) for (p in Periodo.entries) {
+            val nomes = File("../../arte/${quem.id}3d/quadros/${p.pasta}").list()!!.filter { it.endsWith(".webp") }.sorted()
+            assertEquals("${quem.name} ${p.name}", (0 until p.quadros).map { quem.quadro(p, it) + ".webp" }, nomes)
         }
+    }
+
+    @Test fun personagemGuardadoOuPadrao() {
+        assertEquals(Personagem.RED, Personagem.de(null))
+        assertEquals(Personagem.RED, Personagem.de("azul")) // valor desconhecido não quebra o app
+        assertEquals(Personagem.DOT, Personagem.de("dot"))
+        assertEquals("Red de pijama, com sono", Personagem.RED.descricao(Periodo.NOITE))
+        assertEquals("Dot de touca, com sono", Personagem.DOT.descricao(Periodo.NOITE))
+        assertEquals("dot_manha_05", Personagem.DOT.quadro(Periodo.MANHA, 5))
     }
 
     @Test fun datasRelativas() {

@@ -4,7 +4,13 @@
     {
       "name": "red-quadros",
       "runtimeExecutable": "python",
-      "runtimeArgs": ["arte/red3d/gerar_quadros.py"],
+      "runtimeArgs": ["arte/gerar_quadros.py", "red3d"],
+      "port": 8765
+    },
+    {
+      "name": "dot-quadros",
+      "runtimeExecutable": "python",
+      "runtimeArgs": ["arte/gerar_quadros.py", "dot3d"],
       "port": 8765
     }
   ]

@@ -1,3 +1,3 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- A animação acha os quadros pelo nome; sem isto o encolhimento de recursos os removeria. -->
-<resources xmlns:tools="http://schemas.android.com/tools" tools:keep="@drawable/red_*" />
+<resources xmlns:tools="http://schemas.android.com/tools" tools:keep="@drawable/red_*,@drawable/dot_*" />
