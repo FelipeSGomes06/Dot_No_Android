@@ -4,14 +4,39 @@
     {
       "name": "red-quadros",
       "runtimeExecutable": "python",
-      "runtimeArgs": ["arte/gerar_quadros.py", "red3d"],
+      "runtimeArgs": [
+        "arte/gerar_quadros.py",
+        "red3d"
+      ],
       "port": 8765
     },
     {
       "name": "dot-quadros",
       "runtimeExecutable": "python",
-      "runtimeArgs": ["arte/gerar_quadros.py", "dot3d"],
+      "runtimeArgs": [
+        "arte/gerar_quadros.py",
+        "dot3d"
+      ],
       "port": 8765
+    },
+    {
+      "name": "video-inaugural",
+      "runtimeExecutable": "python",
+      "runtimeArgs": [
+        "video_inaugural/scripts/servidor.py",
+        "8770",
+        "video_inaugural/publico"
+      ],
+      "port": 8770
+    },
+    {
+      "name": "video-exportar",
+      "runtimeExecutable": "python",
+      "runtimeArgs": [
+        "video_inaugural/scripts/exportar.py",
+        "8771"
+      ],
+      "port": 8771
     }
   ]
 }

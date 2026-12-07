@@ -37,7 +37,7 @@ O Red é um personagem que conta as notícias, não um feed de manchetes. Ele es
 - Limites do widget (RemoteViews): sem desfoque de fundo, sem girar views, sem animação contínua, sem sombra suave arbitrária em views. Dá para usar imagens, formas desenhadas (cantos, contorno, sombra deslocada em camadas), texto, transparência e layouts XML (TextClock para a hora, que se atualiza sozinha).
 - O widget usa um quadro parado do Red por período; a animação existe só dentro do app.
 - Fontes da Apple (SF Pro e família) não podem ser embarcadas no Android pela licença. Fonte personalizada dentro de widget ainda não foi testada nos aparelhos-alvo (o de teste é um Xiaomi POCO com Android 14).
-- Cada conta guarda só as 10 últimas publicações, para não pesar no VPS.
+- Cada conta guarda só as 10 últimas publicações, para o banco não crescer sem limite.
 - Em aberto: abertura ao público em geral (distribuição, cadastro sem o dono criar a conta).
 
 ## Brand Commitments

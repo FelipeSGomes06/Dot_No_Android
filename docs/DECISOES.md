@@ -1,11 +1,11 @@
 # Decisões e motivos
 
-1. **Um binário Rust (Axum/Tokio) serve o painel e a API na mesma origem.** Sem CORS, o cookie `SameSite=Strict` funciona, e o deploy se resume a um arquivo e uma pasta.
-2. **Integração com o Caddy já existente.** O cabeçalho `Server: Caddy` do VPS mostrou que é ele o proxy. Ele cuida do HTTPS e das renovações. O app fica preso em `127.0.0.1` e o script de instalação não mexe na configuração de outros serviços.
-3. **systemd + releases versionadas + link atômico** (`/opt/red/atual`). É simples, reinicia após reboot e permite rollback trocando o link. A escolha foi minha, porque não consegui ver o VPS para saber se havia outro padrão.
-4. **Build em Docker, binário musl estático.** Não depende da glibc nem do Rust do VPS. As imagens estão fixadas e os lockfiles garantem reprodutibilidade. Os testes unitários rodam dentro do build.
+1. **Um binário Rust (Axum/Tokio) serve o painel e a API na mesma origem.** Sem CORS, o cookie `SameSite=Strict` funciona, e rodar o servidor se resume a um arquivo e uma pasta.
+2. **O servidor escuta só em `127.0.0.1`.** O HTTPS fica com um proxy reverso na frente (Caddy, nginx ou o que você já usa). O binário não abre porta para a internet sozinho.
+3. **Uma versão é um binário e uma pasta.** Atualizar é trocar os dois e reiniciar; voltar atrás é recolocar os anteriores, porque o banco aceita o binário antigo (veja o item 6).
+4. **Build em Docker, binário musl estático.** Não depende da glibc nem do Rust da máquina onde roda. As imagens estão fixadas e os lockfiles garantem reprodutibilidade. Os testes unitários rodam dentro do build.
 5. **SQLite (WAL) com uma conexão atrás de um Mutex.** Um editor e alguns celulares geram tráfego mínimo. Se a leitura crescer, troca-se por um pool (marcado no código como `shortcut`).
-6. **Migrações versionadas embutidas no binário** (`PRAGMA user_version`) **e só aditivas**. Assim, o rollback do binário não exige restaurar o banco. Antes de cada deploy, um backup automático cobre o caso excepcional.
+6. **Migrações versionadas embutidas no binário** (`PRAGMA user_version`) **e só aditivas**. Assim, o rollback do binário não exige restaurar o banco. Antes de atualizar, um `red backup` cobre o caso excepcional.
 7. **Edição = cópia de trabalho (rascunho) + revisões imutáveis.** Publicar copia, numa transação `IMMEDIATE`, o JSON exato que será servido. Por isso a leitura nunca enxerga rascunho, e ajustes posteriores só chegam aos leitores na publicação seguinte.
 8. **Idempotência por `UNIQUE(edicao, versao_rascunho)`.** Clique duplo, reenvio ou retry de rede com a mesma versão devolvem a revisão existente (`repetida: true`), sem precisar de chave de idempotência no cliente.
 9. **Concorrência otimista (`versao`, 409).** Duas abas, ou o Red e você ao mesmo tempo, não sobrescrevem o trabalho um do outro em silêncio.
@@ -18,7 +18,7 @@
 16. **Nenhum segredo em configuração.** Não há o que vazar por Git, env ou log. Os logs registram só método, caminho, status e latência.
 17. **Painel como SPA estática** (SvelteKit `adapter-static`, `ssr=false`), com CSP por hash nos scripts. `style-src` precisou de `'unsafe-inline'` por causa do anunciador de rotas do SvelteKit. O conteúdo editorial é sempre renderizado como texto (`{}` do Svelte, nunca `{@html}`).
 18. **Painel pensado para automação pelo Dot.** Os rótulos são reais, e há `aria-label` únicos e estáveis ("Título da matéria 2", "Rumor: matéria 1", "Publicar"). **Publicar** salva antes, sem diálogo de confirmação, para que o fluxo "preencher e clicar Publicar" funcione direto. Ctrl+S salva.
-19. **Fora desta etapa:** paginação (listas limitadas a 50 edições) e cópia de backup para fora do VPS.
+19. **Fora desta etapa:** paginação (listas limitadas a 50 edições) e cópia automática de backup para outra máquina.
 20. **Contas por leitor, com a principal como `conta_id NULL`.** Edições, credenciais de leitura e editores ganharam `conta_id`. `NULL` é a conta do dono e, no editor, quer dizer administrador. Assim a migração só acrescenta colunas, e tudo que já existia continua na conta principal sem precisar de cópia. A leitura escolhe a publicação pela conta da credencial. Por isso o contrato do Android não mudou.
 21. **Editor restrito recebe `404`, não `403`, para o que é de outra conta.** Ele não fica sabendo que a edição ou a credencial existe. Só criar contas e logins responde `403` (`so_administrador`). Pelo painel não se move um editor entre contas nem se rebaixa um administrador (`409`). Isso só pelo terminal, de propósito.
-22. **Memória de 10 publicações por conta**, apagada na mesma transação da publicação. O banco do VPS fica limitado a cerca de 10 × contas × tamanho de uma edição (no máximo 12 matérias). O SQLite reaproveita as páginas liberadas, sem `VACUUM`. Uma edição com mudanças não publicadas não é apagada junto, para não perder trabalho em andamento.
+22. **Memória de 10 publicações por conta**, apagada na mesma transação da publicação. O banco fica limitado a cerca de 10 × contas × tamanho de uma edição (no máximo 12 matérias). O SQLite reaproveita as páginas liberadas, sem `VACUUM`. Uma edição com mudanças não publicadas não é apagada junto, para não perder trabalho em andamento.

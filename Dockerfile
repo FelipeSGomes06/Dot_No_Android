@@ -1,7 +1,6 @@
-# Build reproduzível do pacote implantável: binário Linux estático (musl) + painel estático.
+# Build reproduzível: binário Linux estático (musl) + painel estático, com os testes do Rust no meio.
 #   docker build --output type=local,dest=dist .
-# Resultado: dist/red e dist/painel/  (copiados para /opt/red/releases/<versão>/ no VPS)
-# Para VPS ARM: acrescente --platform linux/arm64.
+# Resultado: dist/red e dist/painel/. Para ARM: acrescente --platform linux/arm64.
 
 FROM node:24.23.0-alpine3.24 AS painel
 WORKDIR /p

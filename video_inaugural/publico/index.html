@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Red no celular — vídeo inaugural (prévia)</title>
+<style>
+@font-face { font-family: "Baloo 2"; font-weight: 800; src: url(fontes/baloo2_negrito.ttf); }
+@font-face { font-family: "Baloo 2"; font-weight: 600 700; src: url(fontes/baloo2_seminegrito.ttf); }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: #0d0f12; color: #f3eee8; font: 15px/1.4 system-ui, sans-serif; overflow: hidden; }
+#palco { position: absolute; inset: 0 0 64px 0; display: grid; place-items: center; }
+canvas { display: block; background: #000; box-shadow: 0 10px 40px rgba(0,0,0,.5); }
+#barra { position: absolute; left: 0; right: 0; bottom: 0; height: 64px; display: flex; align-items: center; gap: 12px; padding: 0 18px; background: #16191e; border-top: 1px solid #262b32; }
+button { font: inherit; color: inherit; background: #262b33; border: 1px solid #39404a; border-radius: 8px; padding: 7px 12px; cursor: pointer; min-width: 44px; }
+button:hover { background: #2f3540; }
+button:focus-visible, input:focus-visible { outline: 2px solid #ff8a5c; outline-offset: 2px; }
+#play { background: #b03c1c; border-color: #b03c1c; color: #fff; min-width: 92px; font-weight: 600; }
+#tempo { font-variant-numeric: tabular-nums; min-width: 112px; text-align: center; color: #c9c2ba; }
+#linha { flex: 1; accent-color: #db532f; }
+#capa { position: absolute; inset: 0 0 64px 0; display: grid; place-items: center; background: rgba(10,12,15,.55); cursor: pointer; }
+#capa span { background: #b03c1c; color: #fff; font-weight: 700; font-size: 22px; padding: 16px 30px; border-radius: 40px; }
+#capa.oculto { display: none; }
+#marcas { display: flex; gap: 6px; }
+#marcas button { padding: 6px 9px; font-size: 13px; }
+</style>
+</head>
+<body>
+<div id="palco"><canvas id="tela" aria-label="Vídeo inaugural do Red no celular"></canvas></div>
+<div id="capa" role="button" aria-label="Assistir com som"><span id="capaTexto">Carregando…</span></div>
+<div id="barra">
+  <button id="play" aria-label="Reproduzir">▶ Play</button>
+  <button id="inicio" aria-label="Voltar ao início" title="Início (Home)">⏮</button>
+  <button id="voltar" aria-label="Voltar 5 segundos" title="−5 s (←)">−5s</button>
+  <button id="avancar" aria-label="Avançar 5 segundos" title="+5 s (→)">+5s</button>
+  <input id="linha" type="range" min="0" max="90" step="0.01" value="0" aria-label="Linha do tempo">
+  <span id="tempo">0:00.0 / 1:30</span>
+  <div id="marcas" aria-label="Cenas"></div>
+</div>
+<script type="module">
+import * as T from './vendor/three.module.js';
+import { criarVideo, DURACAO, N } from './video.js';
+import { agendar, carregarSons, VOLUME_SFX } from './audio.js';
+
+const canvas = document.getElementById('tela');
+const renderer = new T.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+const capa = document.getElementById('capa'), capaTexto = document.getElementById('capaTexto');
+const btPlay = document.getElementById('play'), linha = document.getElementById('linha'), tempo = document.getElementById('tempo');
+linha.max = DURACAO;
+
+await document.fonts.load('800 40px "Baloo 2"'); await document.fonts.load('600 40px "Baloo 2"');
+const video = await criarVideo(renderer);
+const ctx = new AudioContext({ sampleRate: 48000 });
+const narracao = await fetch('narracao.wav').then(r => r.arrayBuffer()).then(b => ctx.decodeAudioData(b));
+await carregarSons(ctx);
+
+function ajustar() {
+  const w = innerWidth - 24, h = innerHeight - 64 - 24, s = Math.min(w / 16, h / 9);
+  renderer.setSize(Math.floor(s * 16), Math.floor(s * 9)); video.tamanho(Math.floor(s * 16), Math.floor(s * 9));
+}
+addEventListener('resize', () => { ajustar(); desenhar(); }); ajustar();
+
+let t = 0, tocando = false, sessao = null, inicio = 0;
+const fmt = s => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, '0')}`;
+function desenhar() { video.render(t); video.mostrar(); linha.value = t; tempo.textContent = `${fmt(t)} / ${fmt(DURACAO)}`; }
+
+function parar() {
+  if (!sessao) return;
+  for (const s of sessao.fontes) try { s.stop(); } catch {}
+  sessao.saida.disconnect(); sessao = null;
+}
+function comecar() {
+  parar();
+  const saida = ctx.createGain(); saida.connect(ctx.destination);
+  const sfx = ctx.createGain(); sfx.gain.value = VOLUME_SFX; sfx.connect(saida);
+  inicio = ctx.currentTime + 0.06 - t;
+  const fonte = ctx.createBufferSource(); fonte.buffer = narracao; fonte.connect(saida);
+  const quando = Math.max(ctx.currentTime + 0.06, inicio + N);
+  fonte.start(quando, Math.max(0, t - N));
+  agendar(ctx, sfx, video.sfx, t, inicio);
+  sessao = { saida, fontes: [fonte] };
+}
+async function play() {
+  if (t >= DURACAO - 0.05) t = 0;
+  await ctx.resume(); tocando = true; comecar();
+  btPlay.textContent = '❚❚ Pausar'; btPlay.setAttribute('aria-label', 'Pausar'); capa.classList.add('oculto');
+}
+function pausar() {
+  tocando = false; parar(); btPlay.textContent = '▶ Play'; btPlay.setAttribute('aria-label', 'Reproduzir'); desenhar();
+}
+function ir(novo) { t = Math.min(Math.max(novo, 0), DURACAO); if (tocando) comecar(); desenhar(); }
+
+btPlay.onclick = () => tocando ? pausar() : play();
+capa.onclick = () => play();
+document.getElementById('inicio').onclick = () => ir(0);
+document.getElementById('voltar').onclick = () => ir(t - 5);
+document.getElementById('avancar').onclick = () => ir(t + 5);
+linha.oninput = () => { t = +linha.value; if (tocando) parar(); desenhar(); };
+linha.onchange = () => { if (tocando) comecar(); };
+addEventListener('keydown', e => {
+  if (e.target === linha && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) return;
+  if (e.code === 'Space') { e.preventDefault(); tocando ? pausar() : play(); }
+  if (e.key === 'ArrowLeft') ir(t - 2);
+  if (e.key === 'ArrowRight') ir(t + 2);
+  if (e.key === 'Home') ir(0);
+});
+const cenas = [['Red', 0], ['Dots', 8.2], ['Notícia', 26.8], ['Celular', 39.5], ['Site caiu', 53.0], ['Final', 71.2]];
+for (const [nome, s] of cenas) { const b = document.createElement('button'); b.textContent = nome; b.onclick = () => ir(s); document.getElementById('marcas').append(b); }
+
+function quadro() {
+  if (tocando) {
+    t = ctx.currentTime - inicio;
+    if (t >= DURACAO) { t = DURACAO; pausar(); }
+  }
+  if (tocando) desenhar();
+  requestAnimationFrame(quadro);
+}
+desenhar(); requestAnimationFrame(quadro);
+capaTexto.textContent = '▶ Assistir com som';
+// Para a exportação e os testes: o mesmo render e a mesma lista de sons.
+window.video = { ...video, DURACAO, N, renderer, ir: s => { t = s; desenhar(); } };
+</script>
+</body>
+</html>

@@ -141,4 +141,4 @@ cache-control: no-store
 2. No app: tela de configuração com dois campos, endereço (`https://red.SEU-DOMINIO`) e token.
 3. Aparelho perdido: no painel, **Revogar**. A próxima consulta desse aparelho recebe `401`, e os outros aparelhos não são afetados.
 
-Pelo terminal do VPS (alternativa): `runuser -u red -- /opt/red/atual/red leitura criar "Pixel do Felipe"`.
+Pelo terminal do servidor (alternativa): `red leitura criar "Pixel do Felipe"`.

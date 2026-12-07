@@ -1,9 +1,0 @@
-[Unit]
-Description=Red: backup consistente do SQLite (verificado) e limpeza de cópias com mais de 14 dias
-
-[Service]
-Type=oneshot
-User=red
-Group=red
-EnvironmentFile=-/etc/red/red.env
-ExecStart=/bin/sh -c 'f=/var/backups/red/red-$(date -u +%%Y%%m%%dT%%H%%M%%SZ).db && /opt/red/atual/red backup "$f" && find /var/backups/red -name "red-*.db" -mtime +14 -delete'

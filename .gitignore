@@ -6,7 +6,6 @@ dist/
 *.db
 *.db-wal
 *.db-shm
-deploy/red.env
 testes/.senha-editor-local
 painel/.impeccable/
 auditoria/
@@ -17,3 +16,11 @@ android/app/build/
 android/local.properties
 android/assinatura/
 android/assinatura.properties
+.impeccable/
+
+# vídeo inaugural: tomadas brutas, sons da Mixkit (licença não permite redistribuir), arquivos de trabalho e o MP4
+video_inaugural/audios/
+video_inaugural/publico/sons/
+video_inaugural/trabalho/
+video_inaugural/saida/
+__pycache__/
