@@ -12,6 +12,7 @@
   ok   senha errada -> 401
   ok   login sem JSON -> 415 (formulário entre sites não consegue enviar)
   ok   login correto -> 200
+  ok   login sem modo não devolve o token no corpo (só no cookie)
   ok   cookie __Host-, HttpOnly, Secure, SameSite=Strict, 30 dias
   ok   escrita sem token CSRF -> 403
   ok   escrita com token CSRF errado -> 403
@@ -43,12 +44,12 @@
   ok   histórico tem exatamente 1 revisão
 
 == Leitura: 200 -> 304 -> nova publicação -> 200
-  ok   primeira consulta -> 200, ETag "31a6fbcfb845db3fb8274c123a68a96c"
+  ok   primeira consulta -> 200, ETag "bff3fe231f5b6f8466171b746de7d452"
   ok   Cache-Control: private, no-cache; Vary: Authorization
   ok   Content-Type JSON
   ok   edição, revisão 1, manchete = matéria de IA
   ok   ordem [ia, f1]; manchete marcada como rumor
-  ok   publicada_em em UTC: 2026-12-03T21:00:23Z
+  ok   publicada_em em UTC: 2026-12-07T20:49:53Z
   ok   JSON compacto (sem espaços entre tokens)
   ok   mesma representação um segundo depois -> mesmo ETag e mesmos bytes
   ok   If-None-Match igual -> 304 sem corpo, com ETag
@@ -57,7 +58,7 @@
   ok   ajuste após publicar fica em rascunho (situação: alterada)
   ok   leitores continuam com a revisão 1 (304) até nova publicação
   ok   nova publicação -> revisão 2
-  ok   consulta com ETag antigo -> 200 e ETag novo "f5ce9515c3525a020d185dd1e52dea50"
+  ok   consulta com ETag antigo -> 200 e ETag novo "4198064f307c1c5f2f74f04534dc0a4c"
   ok   nova ordem [hardware, f1, ia] e nova manchete (hardware)
   ok   revalidação com ETag novo -> 304
 
@@ -65,6 +66,56 @@
   ok   após reiniciar: mesmo ETag -> 304
   ok   após reiniciar: 200 com a revisão 2
   ok   sessão do editor persiste após reiniciar
+
+== Contas: cada credencial lê a própria conta; editor do amigo só vê a dele
+  ok   editor criado pelo terminal sem conta é administrador
+  ok   administrador cria conta -> 201 cta_eebebec7a5c5887f
+  ok   administrador cria o login do editor da conta (senha mostrada uma vez)
+  ok   pelo painel não se rebaixa um administrador para uma conta
+  ok   editor do amigo entra restrito à conta dele
+  ok   editor do amigo não vê as edições da conta principal
+  ok   editor do amigo abrindo edição da principal pelo id -> 404
+  ok   editor do amigo não salva edição da principal
+  ok   editor do amigo não publica edição da principal
+  ok   editor do amigo pedindo ?conta=principal -> 404
+  ok   histórico do amigo não mostra as publicações da principal
+  ok   editor do amigo não vê as credenciais da principal
+  ok   editor do amigo não revoga credencial da principal
+  ok   editor do amigo não cria contas
+  ok   editor do amigo só enxerga a própria conta
+  ok   editor do amigo cria credencial, que fica na conta dele
+  ok   credencial do amigo NÃO lê a edição da principal (edicao: null)
+  ok   edição criada pelo amigo nasce na conta dele
+  ok   editor do amigo publica na conta dele
+  ok   credencial do amigo lê a edição do amigo
+  ok   credencial principal continua lendo a principal (mesmo ETag)
+  ok   administrador vê as edições da conta do amigo
+  ok   lista da principal não mistura a do amigo e segue com uma no ar
+  ok   administrador abre edição do amigo pelo id
+  ok   conta inexistente -> 404
+
+== Memória: só as 10 últimas publicações por conta
+  ok   12 publicações na conta do amigo -> ficam 10
+  ok   edição mais antiga do amigo (sem publicação restante) foi apagada
+  ok   publicações da conta principal não foram tocadas
+  ok   credencial do amigo lê a publicação mais nova
+  ok   lista de contas: 2 e 10 publicações, editor dot-amigo
+
+== API do Dot: login modo api + Bearer, sem cookie nem CSRF
+  ok   modo desconhecido -> 422
+  ok   login modo api -> 200 com token no corpo e sem Set-Cookie
+  ok   Bearer abre a sessão
+  ok   criar edição com Bearer, sem CSRF -> 201
+  ok   salvar com Bearer, sem CSRF -> versão 2
+  ok   publicar com Bearer, sem CSRF -> 201
+  ok   credencial de leitura recebe a edição publicada pelo Dot
+  ok   Bearer inventado -> 401
+  ok   Bearer do amigo abrindo edição da principal -> 404
+  ok   Bearer do amigo salvando edição da principal -> 404
+  ok   Bearer do amigo publicando edição da principal -> 404
+  ok   logout com Bearer -> 204
+  ok   token após logout -> 401
+  ok   token após logout não cria edição -> 401
 
 == Revogação e logout
   ok   revogar credencial -> 204

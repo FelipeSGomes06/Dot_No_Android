@@ -90,6 +90,7 @@ ok(s in (400, 415), f"login sem JSON -> {s} (formulário entre sites não conseg
 s, h, b = req("POST", "/api/editor/login", {"usuario": USUARIO, "senha": SENHA})
 cookie = h.get("set-cookie", "")
 ok(s == 200 and js(b)["usuario"] == USUARIO, "login correto -> 200")
+ok("token" not in js(b), "login sem modo não devolve o token no corpo (só no cookie)")
 ok(all(x in cookie for x in ("__Host-red_sessao=", "HttpOnly", "Secure", "SameSite=Strict", "Max-Age=2592000")), "cookie __Host-, HttpOnly, Secure, SameSite=Strict, 30 dias")
 CSRF = js(b)["csrf"]
 SESSAO = {"cookie": cookie.split(";")[0]}
@@ -305,6 +306,44 @@ s, h, b = req("GET", "/api/editor/contas", headers=SESSAO)
 contas = {c["id"]: c for c in js(b)}
 ok(contas["principal"]["publicacoes"] == 2 and contas[CTA]["publicacoes"] == 10 and contas[CTA]["editores"] == ["dot-amigo"], "lista de contas: 2 e 10 publicações, editor dot-amigo")
 req("POST", "/api/editor/logout", headers=AMIGO)
+
+secao("API do Dot: login modo api + Bearer, sem cookie nem CSRF")
+s, h, b = req("POST", "/api/editor/login", {"usuario": USUARIO, "senha": SENHA, "modo": "navegador"})
+ok(s == 422 and js(b)["campos"][0]["campo"] == "modo", "modo desconhecido -> 422")
+s, h, b = req("POST", "/api/editor/login", {"usuario": USUARIO, "senha": SENHA, "modo": "api"})
+TOKEN = js(b).get("token", "")
+ok(s == 200 and len(TOKEN) == 64 and "set-cookie" not in h, "login modo api -> 200 com token no corpo e sem Set-Cookie")
+DOT = {"authorization": f"Bearer {TOKEN}"}
+s, h, b = req("GET", "/api/editor/sessao", headers=DOT)
+ok(s == 200 and js(b)["usuario"] == USUARIO, "Bearer abre a sessão")
+s, h, b = req("POST", "/api/editor/edicoes", headers=DOT)
+ED_DOT = js(b)["id"]
+ok(s == 201 and js(b)["versao"] == 1, "criar edição com Bearer, sem CSRF -> 201")
+dm = mat(200, "Demo: publicada pelo Dot via curl", "hardware", "rumor", "Fofoca de chip!")
+s, h, b = req("PUT", f"/api/editor/edicoes/{ED_DOT}", {"versao": 1, "manchete_id": dm["id"], "materias": [dm]}, headers=DOT)
+ok(s == 200 and js(b)["versao"] == 2, "salvar com Bearer, sem CSRF -> versão 2")
+s, h, b = req("POST", f"/api/editor/edicoes/{ED_DOT}/publicar", {"versao": 2}, headers=DOT)
+ok(s == 201 and js(b)["edicao"]["situacao"] == "publicada", "publicar com Bearer, sem CSRF -> 201")
+s, h, b = req("GET", "/api/v1/edicao", headers=LEITOR)
+ok(s == 200 and js(b)["edicao"]["id"] == ED_DOT, "credencial de leitura recebe a edição publicada pelo Dot")
+s, h, b = req("POST", "/api/editor/edicoes", headers={"authorization": "Bearer " + "0" * 64})
+ok(s == 401, "Bearer inventado -> 401")
+
+s, h, b = req("POST", "/api/editor/login", {"usuario": "dot-amigo", "senha": SENHA_AMIGO, "modo": "api"})
+DOT_AMIGO = {"authorization": f"Bearer {js(b)['token']}"}
+s, h, b = req("GET", f"/api/editor/edicoes/{ED_DOT}", headers=DOT_AMIGO)
+ok(s == 404, "Bearer do amigo abrindo edição da principal -> 404")
+s, h, b = req("PUT", f"/api/editor/edicoes/{ED_DOT}", {"versao": 3, "manchete_id": None, "materias": []}, headers=DOT_AMIGO)
+ok(s == 404, "Bearer do amigo salvando edição da principal -> 404")
+s, h, b = req("POST", f"/api/editor/edicoes/{ED_DOT}/publicar", {"versao": 3}, headers=DOT_AMIGO)
+ok(s == 404, "Bearer do amigo publicando edição da principal -> 404")
+s, h, b = req("POST", "/api/editor/logout", headers=DOT_AMIGO)
+ok(s == 204, "logout com Bearer -> 204")
+s, h, b = req("GET", "/api/editor/sessao", headers=DOT_AMIGO)
+ok(s == 401, "token após logout -> 401")
+s, h, b = req("POST", "/api/editor/edicoes", headers=DOT_AMIGO)
+ok(s == 401, "token após logout não cria edição -> 401")
+req("POST", "/api/editor/logout", headers=DOT)
 
 secao("Revogação e logout")
 s, h, b = req("POST", f"/api/editor/credenciais/{cred['id']}/revogar", headers=ED)

@@ -24,3 +24,6 @@ video_inaugural/publico/sons/
 video_inaugural/trabalho/
 video_inaugural/saida/
 __pycache__/
+
+# login do Dot para a API (tem senha)
+login.json

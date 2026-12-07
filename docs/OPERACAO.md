@@ -3,7 +3,7 @@
 ```
 navegador / Red ──▶ 127.0.0.1:8787  red (um binário Rust)
 celular (Android) ─▶    ├─ painel estático  /
-                        ├─ API do editor    /api/editor/*   (cookie de sessão)
+                        ├─ API do editor    /api/editor/*   (cookie ou Bearer de sessão)
                         ├─ API de leitura   /api/v1/edicao  (Bearer, Android)
                         └─ SQLite           $RED_BANCO
 ```
@@ -28,12 +28,40 @@ red editor felipe        # gera a senha e a mostra uma vez
 
 **Recuperar o acesso**: rode o mesmo comando. Ele gera uma senha nova e encerra todas as sessões abertas.
 
-## Abrir a sessão do Red (Dot)
+## Publicar pela API (Dot)
 
-1. Passe ao Red o endereço do painel, o usuário `felipe` e a senha gerada acima.
-2. O Red abre a página, preenche **Usuário** e **Senha** e clica em **Entrar**. A sessão dura 30 dias, ou até **Sair**.
-3. Fluxo de publicação: **Nova edição** (ou **Retomar** um rascunho) → **+ Adicionar matéria** → preencher "Título da matéria 1", "Chamada na voz do Red da matéria 1", "Resumo…", "Categoria…", "Rumor: matéria 1"/"Confirmado: matéria 1", "Fonte: nome…", "Fonte: link…" → marcar "Manchete: matéria N" → **Publicar** (salva antes, se preciso). **Salvar rascunho** (ou Ctrl+S) guarda sem publicar.
-4. Para tirar o acesso do Red: rode `red editor felipe` de novo.
+O Dot publica com `curl`, sem navegador: entra com usuário e senha em modo API, recebe um token e manda esse token em cada pedido. É a mesma sessão do painel (30 dias, ou até o logout), sem cookie e sem token CSRF. O passo a passo completo, escrito para o Dot, está em [DOT_PUBLICAR.md](DOT_PUBLICAR.md).
+
+No PowerShell use `curl.exe` (o `curl` do PowerShell é outro comando) e mande o JSON por arquivo, com `-d '@arquivo.json'` entre aspas simples (sem aspas, o PowerShell lê `@` como outra coisa). Salve os arquivos em UTF-8 sem BOM.
+
+1. **Login.** `login.json` = `{"usuario":"felipe","senha":"...","modo":"api"}`:
+   ```powershell
+   $RED = "https://endereco-do-red"
+   $TOKEN = (curl.exe -s -X POST "$RED/api/editor/login" -H "Content-Type: application/json" -d '@login.json' | ConvertFrom-Json).token
+   $AUTH = "Authorization: Bearer $TOKEN"
+   ```
+2. **Criar a edição.** Responde `201` com `id` e `versao` (1):
+   ```powershell
+   curl.exe -s -X POST "$RED/api/editor/edicoes" -H $AUTH
+   ```
+3. **Salvar.** `edicao.json` = `{"versao":1,"manchete_id":"mat_...","materias":[...]}`. Cada matéria: `id` (`mat_` + 16 hex), `titulo`, `chamada`, `resumo`, `categoria` (`ia`, `hardware` ou `f1`), `status` (`rumor` ou `confirmado`), `fonte` `{"nome","url"}`. A resposta traz a `versao` nova:
+   ```powershell
+   curl.exe -s -X PUT "$RED/api/editor/edicoes/ed_xxxxxxxxxxxxxxxx" -H $AUTH -H "Content-Type: application/json" -d '@edicao.json'
+   ```
+4. **Publicar** com a versão devolvida pelo salvar. `publicar.json` = `{"versao":2}`:
+   ```powershell
+   curl.exe -s -X POST "$RED/api/editor/edicoes/ed_xxxxxxxxxxxxxxxx/publicar" -H $AUTH -H "Content-Type: application/json" -d '@publicar.json'
+   ```
+5. **Sair** (opcional): `curl.exe -s -X POST "$RED/api/editor/logout" -H $AUTH` apaga a sessão.
+
+| Resposta | O que fazer |
+|---|---|
+| `401` | Token vencido, apagado ou inválido: faça o login de novo. |
+| `409` | Versão desatualizada: leia a edição de novo (`GET /api/editor/edicoes/<id>`) e reenvie com a `versao` atual. |
+| `422` | Campo inválido: `campos` diz qual. |
+| `404` | Edição inexistente ou de outra conta. |
+
+Para tirar o acesso do Dot: rode `red editor felipe` de novo (troca a senha e apaga todas as sessões, inclusive os tokens da API).
 
 ## Contas de amigos
 
@@ -98,7 +126,7 @@ O ensaio completo está em `testes/backup-restauro.sh`.
 
 ## Segurança em uma linha cada
 
-Porta só em `127.0.0.1` · cookie `__Host-` HttpOnly, Secure, SameSite=Strict, 30 dias · token CSRF em toda escrita e corpo JSON obrigatório · 5 erros de login a cada 15 min por IP → `429` (contador em memória, zera ao reiniciar) · senhas argon2id · tokens de sessão e de leitura guardados como SHA-256 · CSP com hash nos scripts do painel · conteúdo editorial renderizado como texto.
+Porta só em `127.0.0.1` · cookie `__Host-` HttpOnly, Secure, SameSite=Strict, 30 dias · token CSRF em toda escrita com cookie (Bearer da API não precisa: o navegador não o envia sozinho) e corpo JSON obrigatório · 5 erros de login a cada 15 min por IP → `429` (contador em memória, zera ao reiniciar) · senhas argon2id · tokens de sessão e de leitura guardados como SHA-256 · CSP com hash nos scripts do painel · conteúdo editorial renderizado como texto.
 
 ## Testes locais (Windows + Docker)
 

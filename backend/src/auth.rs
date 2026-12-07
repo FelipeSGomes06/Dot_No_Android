@@ -61,7 +61,10 @@ impl FromRequestParts<App> for SessaoEditor {
 
     async fn from_request_parts(parts: &mut Parts, app: &App) -> Result<Self, ApiErro> {
         let sem_sessao = || ApiErro::new(StatusCode::UNAUTHORIZED, "sem_sessao", "Entre novamente para continuar.");
-        let token_hash = sha256_hex(cookie(&parts.headers, COOKIE).ok_or_else(sem_sessao)?.as_bytes());
+        // Bearer (Dot via curl) ou cookie (painel); ambos são o mesmo token de `sessoes`.
+        let bearer = parts.headers.get(header::AUTHORIZATION).and_then(|v| v.to_str().ok()).and_then(|v| v.strip_prefix("Bearer "));
+        let token = bearer.or_else(|| cookie(&parts.headers, COOKIE)).ok_or_else(sem_sessao)?;
+        let token_hash = sha256_hex(token.trim().as_bytes());
         let db = app.db.lock().unwrap();
         let (usuario, csrf, conta) = db
             .query_row(
@@ -72,7 +75,9 @@ impl FromRequestParts<App> for SessaoEditor {
             .optional()?
             .ok_or_else(sem_sessao)?;
         // SameSite=Strict já bloqueia envio do cookie entre sites; o token é a segunda barreira.
-        if !matches!(parts.method, Method::GET | Method::HEAD)
+        // Bearer não precisa: o navegador nunca o anexa sozinho a um pedido de outro site.
+        if bearer.is_none()
+            && !matches!(parts.method, Method::GET | Method::HEAD)
             && parts.headers.get("x-csrf-token").and_then(|v| v.to_str().ok()) != Some(csrf.as_str())
         {
             return Err(ApiErro::new(StatusCode::FORBIDDEN, "csrf", "Token CSRF ausente ou inválido. Recarregue a página."));
@@ -122,6 +127,9 @@ fn registrar_falha(app: &App, ip: IpAddr) {
 pub struct PedidoLogin {
     usuario: String,
     senha: String,
+    /// "api": devolve o token no corpo e não manda cookie (Dot via curl). Ausente: painel.
+    #[serde(default)]
+    modo: Option<String>,
 }
 
 pub async fn login(
@@ -137,6 +145,11 @@ pub async fn login(
         return Ok(r);
     }
     let Json(p) = corpo?;
+    let modo_api = match p.modo.as_deref() {
+        None => false,
+        Some("api") => true,
+        Some(_) => return Err(ApiErro::validacao(vec![crate::Campo::novo("modo", "modo: use \"api\" ou omita o campo.")])),
+    };
     let registro: Option<(i64, String)> = app
         .db
         .lock()
@@ -166,7 +179,11 @@ pub async fn login(
     let (usuario, conta): (String, Option<String>) =
         db.query_row("SELECT usuario, conta_id FROM editores WHERE id = ?1", [editor_id], |r| Ok((r.get(0)?, r.get(1)?)))?;
     tracing::info!(%ip, usuario, "login");
-    let corpo = descrever_sessao(&db, &usuario, &csrf, conta.as_deref())?;
+    let mut corpo = descrever_sessao(&db, &usuario, &csrf, conta.as_deref())?;
+    if modo_api {
+        corpo["token"] = json!(token);
+        return Ok(Json(corpo).into_response());
+    }
     let set_cookie = format!("{COOKIE}={token}; Path=/; Max-Age={}; HttpOnly; Secure; SameSite=Strict", DURACAO_SESSAO_DIAS * 86400);
     Ok(([(header::SET_COOKIE, set_cookie)], Json(corpo)).into_response())
 }
@@ -293,5 +310,52 @@ pub async fn revogar_credencial(State(app): State<App>, s: SessaoEditor, Path(id
         Ok(StatusCode::NO_CONTENT)
     } else {
         Err(ApiErro::new(StatusCode::NOT_FOUND, "nao_encontrada", "Credencial inexistente ou já revogada."))
+    }
+}
+
+#[cfg(test)]
+mod testes {
+    use std::sync::{Arc, Mutex};
+
+    use axum::http::Request;
+
+    use super::*;
+    use crate::Estado;
+
+    fn app() -> App {
+        let c = Connection::open_in_memory().unwrap();
+        for sql in [include_str!("../migrations/0001_inicial.sql"), include_str!("../migrations/0002_contas.sql")] {
+            c.execute_batch(sql).unwrap();
+        }
+        c.execute("INSERT INTO editores (id, usuario, senha_hash) VALUES (1, 'dot', 'h')", []).unwrap();
+        for (token, prazo) in [("valido", "+1 days"), ("vencido", "-1 seconds")] {
+            c.execute(
+                "INSERT INTO sessoes (token_hash, editor_id, csrf, expira_em) VALUES (?1, 1, 'c', strftime('%Y-%m-%dT%H:%M:%SZ','now',?2))",
+                params![sha256_hex(token.as_bytes()), prazo],
+            )
+            .unwrap();
+        }
+        Arc::new(Estado { db: Mutex::new(c), tentativas: Mutex::default() })
+    }
+
+    async fn status(app: &App, metodo: &str, cabecalhos: &[(&str, &str)]) -> Result<(), StatusCode> {
+        let mut r = Request::builder().method(metodo).uri("/api/editor/edicoes");
+        for (k, v) in cabecalhos {
+            r = r.header(*k, *v);
+        }
+        let mut parts = r.body(()).unwrap().into_parts().0;
+        SessaoEditor::from_request_parts(&mut parts, app).await.map(|_| ()).map_err(|e| e.status)
+    }
+
+    #[tokio::test]
+    async fn bearer_dispensa_csrf_e_cookie_nao() {
+        let app = app();
+        let cookie = format!("{COOKIE}=valido");
+        assert_eq!(status(&app, "POST", &[("authorization", "Bearer valido")]).await, Ok(()), "Bearer sem CSRF escreve");
+        assert_eq!(status(&app, "POST", &[("cookie", &cookie)]).await, Err(StatusCode::FORBIDDEN), "cookie sem CSRF -> 403");
+        assert_eq!(status(&app, "POST", &[("cookie", &cookie), ("x-csrf-token", "c")]).await, Ok(()));
+        assert_eq!(status(&app, "GET", &[("authorization", "Bearer vencido")]).await, Err(StatusCode::UNAUTHORIZED), "token vencido -> 401");
+        assert_eq!(status(&app, "GET", &[("authorization", "Bearer inventado")]).await, Err(StatusCode::UNAUTHORIZED));
+        assert_eq!(status(&app, "GET", &[]).await, Err(StatusCode::UNAUTHORIZED));
     }
 }

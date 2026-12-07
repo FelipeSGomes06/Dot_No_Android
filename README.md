@@ -28,7 +28,7 @@ Cada credencial de leitura pertence a uma **conta**. O dono vê todas as contas.
 | [`arte/`](arte/) | Red e Dot em 3D (three.js) e os quadros WebP da animação: [arte/README.md](arte/README.md) |
 | [`video_inaugural/`](video_inaugural/) | O vídeo de lançamento, animado em three.js com narração: [NOTAS.md](video_inaugural/NOTAS.md) |
 | [`testes/`](testes/) | Servidor local, `e2e.py` (87 verificações), ensaio de backup e restauração |
-| [`docs/`](docs/) | [Operação](docs/OPERACAO.md), [contrato do Android](docs/CONTRATO_ANDROID.md), [decisões](docs/DECISOES.md) |
+| [`docs/`](docs/) | [Operação](docs/OPERACAO.md), [guia do Dot para publicar](docs/DOT_PUBLICAR.md), [contrato do Android](docs/CONTRATO_ANDROID.md), [decisões](docs/DECISOES.md) |
 
 ## Passo a passo
 
@@ -63,7 +63,7 @@ Isso sobe `dist/` num contêiner com banco novo em **http://127.0.0.1:8787** e c
 2. Clique em **Nova edição** e depois em **+ Adicionar matéria**. Preencha título, chamada na voz do Red, resumo, categoria e fonte.
 3. Marque a manchete e clique em **Publicar**.
 
-O roteiro completo, inclusive para entregar a sessão ao Dot, está em [docs/OPERACAO.md](docs/OPERACAO.md#abrir-a-sessão-do-red-dot).
+O Dot publica sem navegador, pela API, com `curl`. Para ensinar o caminho a ele, entregue o guia [docs/DOT_PUBLICAR.md](docs/DOT_PUBLICAR.md) com o endereço do Red, o usuário e a senha. O resumo para quem opera está em [docs/OPERACAO.md](docs/OPERACAO.md#publicar-pela-api-dot).
 
 ### 4. Crie a credencial do celular
 
