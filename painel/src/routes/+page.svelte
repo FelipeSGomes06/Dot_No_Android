@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
-	import { api, dataLocal, rotuloCategoria, type Edicao } from '#lib/api.ts';
+	import { api, naConta, dataLocal, rotuloCategoria, type Edicao, nomeConta } from '#lib/api.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -12,7 +12,7 @@
 	async function nova() {
 		criando = true;
 		try {
-			const e = await api<Edicao>('POST', '/api/editor/edicoes');
+			const e = await api<Edicao>('POST', naConta('/api/editor/edicoes'));
 			await goto(`/edicao/${e.id}`);
 		} catch (err) {
 			erro = (err as Error).message;
@@ -25,7 +25,7 @@
 <div class="pagina">
 	<header class="titulo-pagina">
 		<div>
-			<p class="sobretitulo">Redação</p>
+			<p class="sobretitulo">Redação{nomeConta(data) ? ` · conta ${nomeConta(data)}` : ''}</p>
 			<h1>Edições</h1>
 		</div>
 		<button type="button" class="botao primario" onclick={nova} disabled={criando}>Nova edição</button>

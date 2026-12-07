@@ -3,7 +3,7 @@ use sha2::{Digest, Sha256};
 
 /// Migrações versionadas, aplicadas em ordem; o índice + 1 vira `PRAGMA user_version`.
 /// Regra: só migrações aditivas, para que o binário anterior continue funcionando no rollback.
-const MIGRACOES: &[&str] = &[include_str!("../migrations/0001_inicial.sql")];
+const MIGRACOES: &[&str] = &[include_str!("../migrations/0001_inicial.sql"), include_str!("../migrations/0002_contas.sql")];
 
 pub const AGORA: &str = "strftime('%Y-%m-%dT%H:%M:%SZ','now')";
 
@@ -45,7 +45,8 @@ pub fn verificar(arquivo: &str) -> Result<(), Box<dyn std::error::Error>> {
     let versao: i64 = c.pragma_query_value(None, "user_version", |r| r.get(0))?;
     let conta = |t: &str| c.query_row(&format!("SELECT count(*) FROM {t}"), [], |r| r.get::<_, i64>(0));
     println!(
-        "ok: esquema v{versao}, {} edições, {} revisões, {} credenciais de leitura ativas",
+        "ok: esquema v{versao}, {} contas extras, {} edições, {} revisões, {} credenciais de leitura ativas",
+        if versao >= 2 { conta("contas")? } else { 0 },
         conta("edicoes")?,
         conta("revisoes")?,
         c.query_row("SELECT count(*) FROM credenciais_leitura WHERE revogada_em IS NULL", [], |r| r.get::<_, i64>(0))?

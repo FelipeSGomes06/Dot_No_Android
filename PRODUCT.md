@@ -8,7 +8,7 @@ android
 
 ## Users
 
-Hoje, um leitor só: o dono do projeto, no próprio celular. O Red fala com ele pelo nome ("Norris fechou a sexta na frente, Felipe."). A intenção é abrir para o público no futuro; até lá, não há outros leitores, e quem, como e quando entra ainda não está decidido.
+O dono do projeto, no próprio celular, e amigos com conta própria. O dono é o administrador do servidor: cria uma conta para cada amigo, e o editor (ou Dot) do amigo publica só para ela. Cada celular lê só a conta da credencial dele, e por isso cada leitor recebe notícias personalizadas, escritas para ele pelo nome ("Norris fechou a sexta na frente, Felipe."). Abrir para o público em geral continua em aberto.
 
 O leitor olha a tela inicial do celular ao longo do dia. O trabalho dele é saber, num relance, o que aconteceu de importante nos assuntos que acompanha, e abrir a matéria quando quiser o resto.
 
@@ -37,7 +37,8 @@ O Red é um personagem que conta as notícias, não um feed de manchetes. Ele es
 - Limites do widget (RemoteViews): sem desfoque de fundo, sem girar views, sem animação contínua, sem sombra suave arbitrária em views. Dá para usar imagens, formas desenhadas (cantos, contorno, sombra deslocada em camadas), texto, transparência e layouts XML (TextClock para a hora, que se atualiza sozinha).
 - O widget usa um quadro parado do Red por período; a animação existe só dentro do app.
 - Fontes da Apple (SF Pro e família) não podem ser embarcadas no Android pela licença. Fonte personalizada dentro de widget ainda não foi testada nos aparelhos-alvo (o de teste é um Xiaomi POCO com Android 14).
-- Em aberto: abertura ao público (distribuição, vários leitores, voz que hoje usa um nome só).
+- Cada conta guarda só as 10 últimas publicações, para não pesar no VPS.
+- Em aberto: abertura ao público em geral (distribuição, cadastro sem o dono criar a conta).
 
 ## Brand Commitments
 

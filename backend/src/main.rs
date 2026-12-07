@@ -1,4 +1,5 @@
 mod auth;
+mod contas;
 mod db;
 mod edicoes;
 
@@ -36,7 +37,7 @@ pub type App = Arc<Estado>;
 /// Corpo JSON cuja rejeição vira erro JSON padronizado em vez de texto do axum.
 pub type Corpo<T> = Result<Json<T>, JsonRejection>;
 
-#[derive(Serialize)]
+#[derive(Serialize, Debug)]
 pub struct Campo {
     pub campo: String,
     pub mensagem: String,
@@ -48,6 +49,7 @@ impl Campo {
 }
 
 /// Erro da API: `{"erro": "<codigo>", "mensagem": "<texto pt-BR>", "campos": [...]}`.
+#[derive(Debug)]
 pub struct ApiErro {
     status: StatusCode,
     codigo: &'static str,
@@ -127,6 +129,8 @@ fn rotas(app: App, painel: PathBuf) -> Router {
         .route("/api/editor/revisoes", get(edicoes::historico))
         .route("/api/editor/credenciais", get(auth::listar_credenciais).post(auth::criar_credencial))
         .route("/api/editor/credenciais/{id}/revogar", post(auth::revogar_credencial))
+        .route("/api/editor/contas", get(contas::listar_contas).post(contas::criar_conta))
+        .route("/api/editor/contas/{id}/editores", post(contas::definir_editor_conta))
         .route("/api/{*resto}", any(|| async { ApiErro::new(StatusCode::NOT_FOUND, "rota_inexistente", "Rota inexistente.") }))
         .route("/saude", get(saude))
         // painel estático (SvelteKit SPA): rotas sem arquivo recebem 200.html
@@ -167,29 +171,56 @@ fn servir(banco: &str) -> Result<(), Box<dyn std::error::Error>> {
 }
 
 const USO: &str = "uso: red [comando]
-  serve                     inicia o servidor (padrão)
-  editor <usuario>          cria o editor ou redefine a senha (gera e mostra a nova senha; encerra sessões)
-  leitura criar <nome>      cria credencial de leitura para o app Android (mostra o token uma vez)
-  leitura listar            lista credenciais de leitura
-  leitura revogar <id>      revoga uma credencial de leitura
+  serve                           inicia o servidor (padrão)
+  editor <usuario> [conta|admin]  cria o editor ou redefine a senha (gera e mostra a nova senha; encerra sessões).
+                                  sem o 2º argumento: usuário novo vira administrador, existente mantém o papel;
+                                  com uma conta (cta_...): editor restrito a ela; com admin: vê todas as contas
+  conta criar <nome>              cria uma conta de leitor (amigo) e mostra o id
+  conta listar                    lista as contas com editores, credenciais e publicações guardadas
+  leitura criar <nome> [conta]    cria credencial de leitura para o app Android (mostra o token uma vez);
+                                  sem conta: lê a conta principal
+  leitura listar                  lista credenciais de leitura
+  leitura revogar <id>            revoga uma credencial de leitura
   backup <arquivo>          cópia consistente do banco, já verificada
   verificar <arquivo>       confere integridade e conteúdo de um arquivo de banco
 
 variáveis: RED_BANCO (/var/lib/red/red.db), RED_ENDERECO (127.0.0.1:8787), RED_PAINEL (<pasta do binário>/painel)";
 
-fn editor(banco: &str, usuario: &str) -> Result<(), Box<dyn std::error::Error>> {
-    if usuario.is_empty() || usuario.len() > 40 || !usuario.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"._-".contains(&b)) {
+/// Mensagem legível de um ApiErro para o terminal.
+fn texto(e: ApiErro) -> String {
+    e.campos.first().map_or(e.mensagem.clone(), |c| c.mensagem.clone())
+}
+
+fn editor(banco: &str, usuario: &str, papel: Option<&str>) -> Result<(), Box<dyn std::error::Error>> {
+    if !contas::usuario_valido(usuario) {
         return Err("usuário: 1 a 40 caracteres entre a-z, 0-9, ponto, hífen e sublinhado".into());
     }
+    let papel = match papel {
+        None => contas::Papel::Manter,
+        Some("admin") => contas::Papel::Administrador,
+        Some(id) => contas::Papel::Conta(id.to_string()),
+    };
     let senha = db::aleatorio_hex(12);
     let c = db::abrir(banco)?;
-    c.execute(
-        "INSERT INTO editores (usuario, senha_hash) VALUES (?1, ?2) ON CONFLICT (usuario) DO UPDATE SET senha_hash = excluded.senha_hash",
-        [usuario, &auth::hash_senha(&senha)],
-    )?;
-    let sessoes = c.execute("DELETE FROM sessoes WHERE editor_id = (SELECT id FROM editores WHERE usuario = ?1)", [usuario])?;
-    println!("Editor \"{usuario}\" pronto ({sessoes} sessões anteriores encerradas).");
+    let (conta, sessoes) = contas::definir_editor(&c, usuario, &papel, &auth::hash_senha(&senha)).map_err(texto)?;
+    let papel = match &conta {
+        None => "administrador (vê e publica em todas as contas)".to_string(),
+        Some(id) => format!("restrito à conta {id}"),
+    };
+    println!("Editor \"{usuario}\" pronto, {papel} ({sessoes} sessões anteriores encerradas).");
     println!("Senha (mostrada só agora, guarde em local seguro):\n{senha}");
+    Ok(())
+}
+
+fn criar_leitura(banco: &str, nome: &str, conta: Option<&str>) -> Result<(), Box<dyn std::error::Error>> {
+    let c = db::abrir(banco)?;
+    let conta = conta.filter(|id| *id != contas::PRINCIPAL);
+    if let Some(id) = conta
+        && !contas::existe(&c, id)? {
+            return Err(format!("conta {id} inexistente (veja: red conta listar)").into());
+        }
+    let (id, token) = auth::criar(&c, nome, conta).map_err(texto)?;
+    println!("Credencial {id} criada para a conta {}. Token (mostrado só agora):\n{token}", contas::para_api(conta));
     Ok(())
 }
 
@@ -203,13 +234,21 @@ fn main() -> ExitCode {
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     let r: Result<(), Box<dyn std::error::Error>> = match args.as_slice() {
         [] | ["serve"] => servir(&banco),
-        ["editor", usuario] => editor(&banco, usuario),
-        ["leitura", "criar", nome] => db::abrir(&banco).map_err(Into::into).and_then(|c| {
-            let (id, token) = auth::criar(&c, nome).map_err(|e| e.campos.first().map_or(e.mensagem.clone(), |c| c.mensagem.clone()))?;
-            println!("Credencial {id} criada. Token (mostrado só agora):\n{token}");
+        ["editor", usuario] => editor(&banco, usuario, None),
+        ["editor", usuario, papel] => editor(&banco, usuario, Some(papel)),
+        ["conta", "criar", nome] => db::abrir(&banco).map_err(Into::into).and_then(|c| {
+            let id = contas::criar(&c, nome).map_err(texto)?;
+            println!("Conta {id} criada. Próximos passos:\n  red editor <usuario> {id}\n  red leitura criar <aparelho> {id}");
             Ok(())
         }),
-        ["leitura", "listar"] => db::abrir(&banco).and_then(|c| auth::listar(&c)).map_err(Into::into).map(|l| {
+        ["conta", "listar"] => db::abrir(&banco).and_then(|c| contas::listar(&c, None)).map_err(Into::into).map(|l| {
+            for c in l {
+                println!("{}", serde_json::to_string(&c).unwrap_or_default());
+            }
+        }),
+        ["leitura", "criar", nome] => criar_leitura(&banco, nome, None),
+        ["leitura", "criar", nome, conta] => criar_leitura(&banco, nome, Some(conta)),
+        ["leitura", "listar"] => db::abrir(&banco).and_then(|c| auth::listar(&c, None)).map_err(Into::into).map(|l| {
             for c in l {
                 println!("{}", serde_json::to_string(&c).unwrap_or_default());
             }

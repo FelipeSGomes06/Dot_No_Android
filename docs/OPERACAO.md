@@ -58,9 +58,34 @@ Pré-requisitos na sua máquina: Docker Desktop aberto, Git Bash e `ssh vps` fun
 3. Fluxo de publicação: **Nova edição** (ou **Retomar** um rascunho) → **+ Adicionar matéria** → preencher "Título da matéria 1", "Chamada na voz do Red da matéria 1", "Resumo…", "Categoria…", "Rumor: matéria 1"/"Confirmado: matéria 1", "Fonte: nome…", "Fonte: link…" → marcar "Manchete: matéria N" → **Publicar** (salva antes, se preciso). **Salvar rascunho** (ou Ctrl+S) guarda sem publicar.
 4. Para tirar o acesso do Red: rode o comando do passo 5 de novo.
 
+## Contas de amigos
+
+O servidor separa as notícias por **conta**. A sua é a **principal**. Cada amigo pode ter a dele:
+
+| Quem | O que vê e faz |
+|---|---|
+| Administrador (editor sem conta, ex.: `felipe`) | Vê e publica em todas as contas. Cria contas, logins de editor e credenciais em qualquer conta. |
+| Editor de uma conta (ex.: o Dot do amigo) | Só vê, edita, publica e cria credenciais na própria conta. O que é de outra conta responde como inexistente (`404`). |
+| Credencial de leitura (celular) | Lê só a última publicação da conta dela. |
+
+**Memória:** cada conta guarda só as **10 últimas publicações**. Ao publicar, as mais antigas da mesma conta são apagadas. Uma edição cujas publicações foram todas apagadas também sai, a menos que tenha mudanças ainda não publicadas (nesse caso ela volta a ser rascunho). Rascunhos nunca publicados ficam.
+
+**Pelo painel** (como administrador): **Contas** → informe o nome → **Criar conta** → no cartão da conta, digite o usuário do editor (ex.: `dot-joao`) → **Criar login ou trocar senha** → copie a senha (mostrada uma vez) e entregue usuário e senha ao amigo. Para criar o token do celular dele, clique em **Credenciais** no cartão da conta (ou escolha a conta no seletor do topo) → **Criar credencial**. O próprio editor do amigo também pode criar credenciais para a conta dele.
+
+**Pelo terminal:**
+
+```bash
+ssh vps runuser -u red -- /opt/red/atual/red conta criar "João"                  # mostra o id cta_...
+ssh vps runuser -u red -- /opt/red/atual/red editor dot-joao cta_xxxxxxxxxxxxxxxx  # login do editor da conta
+ssh vps runuser -u red -- /opt/red/atual/red leitura criar "Celular do João" cta_xxxxxxxxxxxxxxxx
+ssh vps runuser -u red -- /opt/red/atual/red conta listar
+```
+
+`red editor <usuario>` sem o segundo argumento cria um administrador se o usuário for novo e mantém o papel de um usuário existente (serve para trocar a senha). `red editor <usuario> admin` promove a administrador. Para cortar o acesso de um amigo: revogue as credenciais da conta e troque a senha do editor dela.
+
 ## Credencial do Android
 
-No painel, abra **Credenciais**, informe o nome do aparelho, clique em **Criar credencial** e depois em **Copiar token**. Para revogar, use **Revogar**. Pelo terminal:
+A credencial lê a conta escolhida no seletor do topo do painel (para o administrador) ou a conta do editor. No painel, abra **Credenciais**, informe o nome do aparelho, clique em **Criar credencial** e depois em **Copiar token**. Para revogar, use **Revogar**. Pelo terminal:
 
 ```bash
 ssh vps runuser -u red -- /opt/red/atual/red leitura criar "Pixel do Felipe"
@@ -84,7 +109,9 @@ O script faz, em ordem: build reproduzível (imagens fixadas, `Cargo.lock` e `pa
 bash deploy/publicar.sh rollback vps
 ```
 
-As migrações (`backend/migrations/`) são **só aditivas**. Por isso o binário anterior roda sobre o esquema novo e o rollback não exige restaurar o banco. Ao subir, o binário registra um aviso se o banco estiver numa versão mais nova do que ele conhece. Se um dia uma migração não for aditiva, a nota da release dirá isso, e o rollback passa a ser: rollback do binário + restauração do `pre-deploy-<versão>.db` (veja abaixo).
+As migrações (`backend/migrations/`) são **só aditivas**. Por isso o binário anterior roda sobre o esquema novo e o rollback não exige restaurar o banco. Ao subir, o binário registra um aviso se o banco estiver numa versão mais nova do que ele conhece. **Atenção ao voltar para antes da migração 2 (contas):** o binário antigo não conhece contas. Os editores dos amigos passariam a ver e publicar tudo, e todas as credenciais leriam a última publicação de qualquer conta. Antes desse rollback, troque a senha dos editores dos amigos (`red editor <usuario>`), ou faça rollback do binário + restauração do `pre-deploy-<versão>.db`.
+
+Se um dia uma migração não for aditiva, a nota da release dirá isso, e o rollback passa a ser: rollback do binário + restauração do `pre-deploy-<versão>.db` (veja abaixo).
 
 ## Backup e restauração
 
@@ -95,7 +122,7 @@ As migrações (`backend/migrations/`) são **só aditivas**. Por isso o binári
 - **Validar antes de restaurar**, sem tocar no banco em uso:
   ```bash
   runuser -u red -- /opt/red/atual/red verificar /var/backups/red/red-AAAAMMDDTHHMMSSZ.db
-  # ok: esquema v1, N edições, N revisões ...   /   no ar: ed_... revisão N ... etag "..."
+  # ok: esquema v2, N contas extras, N edições, N revisões ...   /   no ar: ed_... revisão N ... etag "..."
   ```
 - **Restaurar** (o banco atual fica guardado, nada é apagado):
   ```bash

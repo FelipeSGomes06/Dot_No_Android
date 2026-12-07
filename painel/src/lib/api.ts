@@ -15,6 +15,7 @@ export interface Materia {
 
 export interface Edicao {
 	id: string;
+	conta: string;
 	versao: number;
 	manchete_id: string | null;
 	materias: Materia[];
@@ -35,9 +36,30 @@ export interface Revisao {
 export interface Credencial {
 	id: string;
 	nome: string;
+	conta: string;
 	criada_em: string;
 	ultimo_uso_em: string | null;
 	revogada_em: string | null;
+}
+
+export interface Conta {
+	/** "principal" ou cta_… */
+	id: string;
+	nome: string;
+	criada_em: string | null;
+	editores: string[];
+	credenciais_ativas: number;
+	publicacoes: number;
+}
+
+export interface Sessao {
+	usuario: string;
+	csrf: string;
+	/** administrador: vê e publica em todas as contas */
+	admin: boolean;
+	/** conta do editor restrito (null para o administrador) */
+	conta: string | null;
+	conta_nome: string | null;
 }
 
 export interface CampoErro {
@@ -63,7 +85,31 @@ export const CATEGORIAS: { valor: Categoria; rotulo: string }[] = [
 ];
 export const rotuloCategoria = (c: string) => CATEGORIAS.find((x) => x.valor === c)?.rotulo ?? c;
 
-let sessao: { usuario: string; csrf: string } | null | undefined;
+let sessao: Sessao | null | undefined;
+
+const CHAVE_CONTA = 'red_conta';
+
+/** Conta em que o administrador está trabalhando (o editor restrito usa sempre a dele). */
+export function contaEscolhida(): string {
+	if (!sessao?.admin) return sessao?.conta ?? 'principal';
+	return localStorage.getItem(CHAVE_CONTA) || 'principal';
+}
+
+export function escolherConta(id: string) {
+	localStorage.setItem(CHAVE_CONTA, id);
+}
+
+/** Nome da conta em que a página está, para o sobretítulo (vazio se só existe a principal). */
+export function nomeConta(d: { admin: boolean; contas: Conta[]; conta: string; contaNome: string | null }) {
+	if (!d.admin) return d.contaNome ?? '';
+	if (d.contas.length <= 1) return '';
+	return d.contas.find((c) => c.id === d.conta)?.nome ?? '';
+}
+
+/** Acrescenta ?conta= para o administrador; o servidor já sabe a conta do editor restrito. */
+export function naConta(caminho: string) {
+	return sessao?.admin ? `${caminho}?conta=${encodeURIComponent(contaEscolhida())}` : caminho;
+}
 
 export async function api<T>(metodo: string, caminho: string, corpo?: unknown): Promise<T> {
 	const headers: Record<string, string> = {};
@@ -91,7 +137,7 @@ export async function api<T>(metodo: string, caminho: string, corpo?: unknown): 
 export async function obterSessao() {
 	if (sessao === undefined) {
 		try {
-			sessao = await api<{ usuario: string; csrf: string }>('GET', '/api/editor/sessao');
+			sessao = await api<Sessao>('GET', '/api/editor/sessao');
 		} catch {
 			sessao = null;
 		}
@@ -100,7 +146,7 @@ export async function obterSessao() {
 }
 
 export async function entrar(usuario: string, senha: string) {
-	sessao = await api<{ usuario: string; csrf: string }>('POST', '/api/editor/login', { usuario, senha });
+	sessao = await api<Sessao>('POST', '/api/editor/login', { usuario, senha });
 }
 
 export async function sair() {

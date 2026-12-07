@@ -10,7 +10,7 @@ use argon2::{
 };
 use axum::{
     Json,
-    extract::{ConnectInfo, FromRequestParts, Path, State},
+    extract::{ConnectInfo, FromRequestParts, Path, Query, State},
     http::{HeaderMap, Method, StatusCode, header, request::Parts},
     response::{IntoResponse, Response},
 };
@@ -20,6 +20,7 @@ use serde_json::json;
 
 use crate::{
     App, ApiErro, Corpo,
+    contas::{self, FiltroConta},
     db::{AGORA, aleatorio_hex, sha256_hex},
 };
 
@@ -40,6 +41,8 @@ static HASH_FALSO: LazyLock<String> = LazyLock::new(|| hash_senha(&aleatorio_hex
 pub struct SessaoEditor {
     pub usuario: String,
     pub csrf: String,
+    /// None = administrador (vê e publica em todas as contas); Some = editor restrito a uma conta.
+    pub conta: Option<String>,
     token_hash: String,
 }
 
@@ -60,11 +63,11 @@ impl FromRequestParts<App> for SessaoEditor {
         let sem_sessao = || ApiErro::new(StatusCode::UNAUTHORIZED, "sem_sessao", "Entre novamente para continuar.");
         let token_hash = sha256_hex(cookie(&parts.headers, COOKIE).ok_or_else(sem_sessao)?.as_bytes());
         let db = app.db.lock().unwrap();
-        let (usuario, csrf) = db
+        let (usuario, csrf, conta) = db
             .query_row(
-                &format!("SELECT e.usuario, s.csrf FROM sessoes s JOIN editores e ON e.id = s.editor_id WHERE s.token_hash = ?1 AND s.expira_em > {AGORA}"),
+                &format!("SELECT e.usuario, s.csrf, e.conta_id FROM sessoes s JOIN editores e ON e.id = s.editor_id WHERE s.token_hash = ?1 AND s.expira_em > {AGORA}"),
                 [&token_hash],
-                |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)),
+                |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, Option<String>>(2)?)),
             )
             .optional()?
             .ok_or_else(sem_sessao)?;
@@ -74,7 +77,7 @@ impl FromRequestParts<App> for SessaoEditor {
         {
             return Err(ApiErro::new(StatusCode::FORBIDDEN, "csrf", "Token CSRF ausente ou inválido. Recarregue a página."));
         }
-        Ok(SessaoEditor { usuario, csrf, token_hash })
+        Ok(SessaoEditor { usuario, csrf, conta, token_hash })
     }
 }
 
@@ -87,8 +90,8 @@ fn ip_cliente(peer: SocketAddr, h: &HeaderMap) -> IpAddr {
         IpAddr::V4(v) => v.is_loopback() || v.is_private(),
         IpAddr::V6(v) => v.is_loopback(),
     };
-    if local {
-        if let Some(ip) = h
+    if local
+        && let Some(ip) = h
             .get("x-forwarded-for")
             .and_then(|v| v.to_str().ok())
             .and_then(|v| v.rsplit(',').next())
@@ -96,7 +99,6 @@ fn ip_cliente(peer: SocketAddr, h: &HeaderMap) -> IpAddr {
         {
             return ip;
         }
-    }
     peer.ip()
 }
 
@@ -161,10 +163,12 @@ pub async fn login(
         &format!("INSERT INTO sessoes (token_hash, editor_id, csrf, expira_em) VALUES (?1, ?2, ?3, strftime('%Y-%m-%dT%H:%M:%SZ','now','+{DURACAO_SESSAO_DIAS} days'))"),
         params![sha256_hex(token.as_bytes()), editor_id, csrf],
     )?;
-    let usuario: String = db.query_row("SELECT usuario FROM editores WHERE id = ?1", [editor_id], |r| r.get(0))?;
+    let (usuario, conta): (String, Option<String>) =
+        db.query_row("SELECT usuario, conta_id FROM editores WHERE id = ?1", [editor_id], |r| Ok((r.get(0)?, r.get(1)?)))?;
     tracing::info!(%ip, usuario, "login");
+    let corpo = descrever_sessao(&db, &usuario, &csrf, conta.as_deref())?;
     let set_cookie = format!("{COOKIE}={token}; Path=/; Max-Age={}; HttpOnly; Secure; SameSite=Strict", DURACAO_SESSAO_DIAS * 86400);
-    Ok(([(header::SET_COOKIE, set_cookie)], Json(json!({ "usuario": usuario, "csrf": csrf }))).into_response())
+    Ok(([(header::SET_COOKIE, set_cookie)], Json(corpo)).into_response())
 }
 
 pub async fn logout(State(app): State<App>, s: SessaoEditor) -> Result<Response, ApiErro> {
@@ -173,43 +177,70 @@ pub async fn logout(State(app): State<App>, s: SessaoEditor) -> Result<Response,
     Ok(([(header::SET_COOKIE, apagar)], StatusCode::NO_CONTENT).into_response())
 }
 
-pub async fn sessao(s: SessaoEditor) -> Json<serde_json::Value> {
-    Json(json!({ "usuario": s.usuario, "csrf": s.csrf }))
+/// `admin`: vê todas as contas. `conta`/`conta_nome`: a conta do editor restrito (null para o administrador).
+fn descrever_sessao(db: &Connection, usuario: &str, csrf: &str, conta: Option<&str>) -> Result<serde_json::Value, ApiErro> {
+    let conta_nome: Option<String> = match conta {
+        Some(id) => db.query_row("SELECT nome FROM contas WHERE id = ?1", [id], |r| r.get(0)).optional()?,
+        None => None,
+    };
+    Ok(json!({ "usuario": usuario, "csrf": csrf, "admin": conta.is_none(), "conta": conta, "conta_nome": conta_nome }))
+}
+
+pub async fn sessao(State(app): State<App>, s: SessaoEditor) -> Result<Json<serde_json::Value>, ApiErro> {
+    Ok(Json(descrever_sessao(&app.db.lock().unwrap(), &s.usuario, &s.csrf, s.conta.as_deref())?))
 }
 
 // ---------- credenciais de leitura (app Android) ----------
 
-pub fn exigir_leitura(db: &Connection, h: &HeaderMap) -> Result<(), ApiErro> {
+/// Autentica a credencial e devolve a conta dela (None = conta principal).
+pub fn exigir_leitura(db: &Connection, h: &HeaderMap) -> Result<Option<String>, ApiErro> {
     let recusar = || ApiErro::new(StatusCode::UNAUTHORIZED, "credencial_invalida", "Credencial de leitura ausente, inválida ou revogada.");
     let token = h
         .get(header::AUTHORIZATION)
         .and_then(|v| v.to_str().ok())
         .and_then(|v| v.strip_prefix("Bearer "))
         .ok_or_else(recusar)?;
-    let n = db.execute(
-        &format!("UPDATE credenciais_leitura SET ultimo_uso_em = {AGORA} WHERE token_hash = ?1 AND revogada_em IS NULL"),
+    db.query_row(
+        &format!("UPDATE credenciais_leitura SET ultimo_uso_em = {AGORA} WHERE token_hash = ?1 AND revogada_em IS NULL RETURNING conta_id"),
         [sha256_hex(token.trim().as_bytes())],
-    )?;
-    if n == 0 { Err(recusar()) } else { Ok(()) }
+        |r| r.get::<_, Option<String>>(0),
+    )
+    .optional()?
+    .ok_or_else(recusar)
 }
 
 #[derive(Serialize)]
 pub struct Credencial {
     id: String,
     nome: String,
+    /// "principal" ou o id da conta
+    conta: String,
     criada_em: String,
     ultimo_uso_em: Option<String>,
     revogada_em: Option<String>,
 }
 
-pub fn listar(db: &Connection) -> rusqlite::Result<Vec<Credencial>> {
-    db.prepare("SELECT id, nome, criada_em, ultimo_uso_em, revogada_em FROM credenciais_leitura ORDER BY criada_em DESC, rowid DESC")?
-        .query_map([], |r| Ok(Credencial { id: r.get(0)?, nome: r.get(1)?, criada_em: r.get(2)?, ultimo_uso_em: r.get(3)?, revogada_em: r.get(4)? }))?
-        .collect()
+/// `conta`: None lista todas; Some(None) só a principal; Some(Some(id)) só a conta `id`.
+pub fn listar(db: &Connection, conta: Option<Option<&str>>) -> rusqlite::Result<Vec<Credencial>> {
+    db.prepare(
+        "SELECT id, nome, conta_id, criada_em, ultimo_uso_em, revogada_em FROM credenciais_leitura
+         WHERE ?1 = 0 OR conta_id IS ?2 ORDER BY criada_em DESC, rowid DESC",
+    )?
+    .query_map(params![conta.is_some(), conta.flatten()], |r| {
+        Ok(Credencial {
+            id: r.get(0)?,
+            nome: r.get(1)?,
+            conta: contas::para_api(r.get::<_, Option<String>>(2)?.as_deref()),
+            criada_em: r.get(3)?,
+            ultimo_uso_em: r.get(4)?,
+            revogada_em: r.get(5)?,
+        })
+    })?
+    .collect()
 }
 
 /// Devolve (id, token). O token só existe neste momento; o banco guarda apenas o hash.
-pub fn criar(db: &Connection, nome: &str) -> Result<(String, String), ApiErro> {
+pub fn criar(db: &Connection, nome: &str, conta: Option<&str>) -> Result<(String, String), ApiErro> {
     let nome = nome.trim();
     let n = nome.chars().count();
     if n == 0 || n > 60 || nome.chars().any(char::is_control) {
@@ -218,8 +249,8 @@ pub fn criar(db: &Connection, nome: &str) -> Result<(String, String), ApiErro> {
     let id = format!("lei_{}", aleatorio_hex(8));
     let token = format!("redl_{}", aleatorio_hex(32));
     db.execute(
-        "INSERT INTO credenciais_leitura (id, nome, token_hash) VALUES (?1, ?2, ?3)",
-        params![id, nome, sha256_hex(token.as_bytes())],
+        "INSERT INTO credenciais_leitura (id, nome, token_hash, conta_id) VALUES (?1, ?2, ?3, ?4)",
+        params![id, nome, sha256_hex(token.as_bytes()), conta],
     )?;
     Ok((id, token))
 }
@@ -229,25 +260,35 @@ pub fn revogar(db: &Connection, id: &str) -> rusqlite::Result<bool> {
     Ok(n == 1)
 }
 
-pub async fn listar_credenciais(State(app): State<App>, _s: SessaoEditor) -> Result<Json<Vec<Credencial>>, ApiErro> {
-    Ok(Json(listar(&app.db.lock().unwrap())?))
+pub async fn listar_credenciais(State(app): State<App>, s: SessaoEditor, Query(f): Query<FiltroConta>) -> Result<Json<Vec<Credencial>>, ApiErro> {
+    let db = app.db.lock().unwrap();
+    let conta = s.alvo(&db, f.conta.as_deref())?;
+    Ok(Json(listar(&db, Some(conta.as_deref()))?))
 }
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PedidoCredencial {
     nome: String,
+    /// "principal" ou id da conta; ausente = a conta do editor (ou a principal, para o administrador)
+    #[serde(default)]
+    conta: Option<String>,
 }
 
-pub async fn criar_credencial(State(app): State<App>, _s: SessaoEditor, corpo: Corpo<PedidoCredencial>) -> Result<Response, ApiErro> {
+pub async fn criar_credencial(State(app): State<App>, s: SessaoEditor, corpo: Corpo<PedidoCredencial>) -> Result<Response, ApiErro> {
     let Json(p) = corpo?;
-    let (id, token) = criar(&app.db.lock().unwrap(), &p.nome)?;
-    tracing::info!(id, "credencial de leitura criada");
-    Ok((StatusCode::CREATED, Json(json!({ "id": id, "nome": p.nome.trim(), "token": token }))).into_response())
+    let db = app.db.lock().unwrap();
+    let conta = s.alvo(&db, p.conta.as_deref())?;
+    let (id, token) = criar(&db, &p.nome, conta.as_deref())?;
+    tracing::info!(id, conta = contas::para_api(conta.as_deref()), usuario = s.usuario, "credencial de leitura criada");
+    Ok((StatusCode::CREATED, Json(json!({ "id": id, "nome": p.nome.trim(), "conta": contas::para_api(conta.as_deref()), "token": token }))).into_response())
 }
 
-pub async fn revogar_credencial(State(app): State<App>, _s: SessaoEditor, Path(id): Path<String>) -> Result<StatusCode, ApiErro> {
-    if revogar(&app.db.lock().unwrap(), &id)? {
+pub async fn revogar_credencial(State(app): State<App>, s: SessaoEditor, Path(id): Path<String>) -> Result<StatusCode, ApiErro> {
+    let db = app.db.lock().unwrap();
+    let conta: Option<Option<String>> = db.query_row("SELECT conta_id FROM credenciais_leitura WHERE id = ?1", [&id], |r| r.get(0)).optional()?;
+    // credencial de outra conta é tratada como inexistente: o editor restrito não fica sabendo que ela existe
+    if conta.is_some_and(|c| s.pode(c.as_deref())) && revogar(&db, &id)? {
         tracing::info!(id, "credencial de leitura revogada");
         Ok(StatusCode::NO_CONTENT)
     } else {

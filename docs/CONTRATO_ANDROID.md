@@ -12,7 +12,7 @@ Authorization: Bearer <credencial de leitura>
 If-None-Match: "<etag guardado>"      (opcional; omitir na primeira consulta)
 ```
 
-- **Credencial de leitura**: texto opaco no formato `redl_` + 64 dígitos hexadecimais. Ela é criada no painel, em **Credenciais → Criar credencial**, e aparece **uma única vez**. Cada aparelho recebe a sua, e ela pode ser revogada a qualquer momento.
+- **Credencial de leitura**: texto opaco no formato `redl_` + 64 dígitos hexadecimais. Ela é criada no painel, em **Credenciais → Criar credencial**, e aparece **uma única vez**. Cada aparelho recebe a sua, e ela pode ser revogada a qualquer momento. A credencial pertence a uma **conta** (a principal ou a de um amigo) e só recebe a última edição publicada nessa conta. O app não precisa saber de qual conta ela é.
 - O app guarda a credencial no Android Keystore (por exemplo, `EncryptedSharedPreferences`). **Nunca** a embuta no APK nem em código. A credencial de editor (usuário e senha do painel) nunca vai para o app.
 - Use somente HTTPS.
 

@@ -1,18 +1,26 @@
 <script lang="ts">
 	import '../app.css';
 	import favicon from '#lib/assets/favicon.svg';
-	import { goto } from '$app/navigation';
+	import { goto, invalidateAll } from '$app/navigation';
 	import { page } from '$app/state';
-	import { sair } from '#lib/api.ts';
+	import { escolherConta, sair } from '#lib/api.ts';
 	import type { LayoutProps } from './$types';
 
 	let { children, data }: LayoutProps = $props();
 
-	const links = [
+	const links = $derived([
 		{ href: '/', rotulo: 'Edições' },
 		{ href: '/historico', rotulo: 'Histórico' },
-		{ href: '/credenciais', rotulo: 'Credenciais' }
-	];
+		{ href: '/credenciais', rotulo: 'Credenciais' },
+		...(data.admin ? [{ href: '/contas', rotulo: 'Contas' }] : [])
+	]);
+
+	async function trocarConta(e: Event) {
+		escolherConta((e.currentTarget as HTMLSelectElement).value);
+		// a edição aberta é de outra conta: volta para a lista da conta escolhida
+		if (page.url.pathname.startsWith('/edicao/')) await goto('/');
+		await invalidateAll();
+	}
 	const ativo = (href: string) =>
 		href === '/' ? page.url.pathname === '/' || page.url.pathname.startsWith('/edicao/') : page.url.pathname.startsWith(href);
 
@@ -41,6 +49,16 @@
 				{/each}
 			</nav>
 			<div class="conta">
+				{#if data.admin}
+					<label class="meta" for="conta-atual">Conta</label>
+					<select id="conta-atual" value={data.conta} onchange={trocarConta}>
+						{#each data.contas as c (c.id)}
+							<option value={c.id}>{c.nome}</option>
+						{/each}
+					</select>
+				{:else if data.contaNome}
+					<span class="meta">Conta: <strong>{data.contaNome}</strong></span>
+				{/if}
 				<span class="meta">{data.usuario}</span>
 				<button type="button" class="botao discreto" onclick={encerrar}>Sair</button>
 			</div>

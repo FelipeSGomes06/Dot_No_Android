@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { invalidateAll } from '$app/navigation';
-	import { api, dataLocal } from '#lib/api.ts';
+	import { api, contaEscolhida, dataLocal, nomeConta } from '#lib/api.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -13,7 +13,7 @@
 		e.preventDefault();
 		erro = '';
 		try {
-			nova = await api('POST', '/api/editor/credenciais', { nome });
+			nova = await api('POST', '/api/editor/credenciais', { nome, conta: contaEscolhida() });
 			nome = '';
 			copiado = false;
 			await invalidateAll();
@@ -43,14 +43,15 @@
 <div class="pagina">
 	<header class="titulo-pagina">
 		<div>
-			<p class="sobretitulo">App Android</p>
+			<p class="sobretitulo">App Android{nomeConta(data) ? ` · conta ${nomeConta(data)}` : ''}</p>
 			<h1>Credenciais de leitura</h1>
 		</div>
 	</header>
 
 	<p class="intro">
-		Cada aparelho recebe uma credencial própria, que só lê a edição publicada em <code>/api/v1/edicao</code>. Ela não
-		publica nem acessa este painel. Revogue a de um aparelho perdido sem afetar os outros.
+		Cada aparelho recebe uma credencial própria, que só lê a edição publicada <strong>nesta conta</strong> em
+		<code>/api/v1/edicao</code>. Ela não publica nem acessa este painel. Revogue a de um aparelho perdido sem afetar os
+		outros.
 	</p>
 
 	<form class="nova" onsubmit={criar}>

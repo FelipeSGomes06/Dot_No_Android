@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { dataLocal, rotuloCategoria } from '#lib/api.ts';
+	import { dataLocal, rotuloCategoria, nomeConta } from '#lib/api.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -8,7 +8,7 @@
 <div class="pagina">
 	<header class="titulo-pagina">
 		<div>
-			<p class="sobretitulo">Publicações</p>
+			<p class="sobretitulo">Publicações{nomeConta(data) ? ` · conta ${nomeConta(data)}` : ''}</p>
 			<h1>Histórico</h1>
 		</div>
 	</header>
