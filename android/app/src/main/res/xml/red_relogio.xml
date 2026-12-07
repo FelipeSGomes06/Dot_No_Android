@@ -1,13 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Largura toda da tela (5 colunas) e altura para a prévia aprovada com manchete de até 3 linhas (~340dp).
-     Não encolhe abaixo disso: a hora tem tamanho fixo. A sobra de altura fica embaixo do balão. -->
+<!-- Largura toda da tela (5 colunas). Entra com 4 linhas (targetCellHeight; os launchers que só leem minHeight
+     dão 4 linhas a 250dp) e encolhe até umas 3: a hora diminui sozinha para caber (layout/relogio.xml).
+     Com 340dp de minHeight e 330dp de minResize, o launcher da Xiaomi dava 5 linhas e não deixava encolher. -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:description="@string/widget_relogio_descricao"
     android:initialLayout="@layout/glance_default_loading_layout"
     android:minWidth="300dp"
-    android:minHeight="340dp"
+    android:minHeight="250dp"
     android:minResizeWidth="250dp"
-    android:minResizeHeight="330dp"
+    android:minResizeHeight="200dp"
     android:previewImage="@drawable/red_manha_05"
     android:previewLayout="@layout/relogio"
     android:resizeMode="horizontal|vertical"

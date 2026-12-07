@@ -36,11 +36,19 @@
 
     <!-- Roboto a 125dp e 0,75 de largura: algarismos do tamanho dos da Inter 122dp × 0,72 da prévia.
          A linha dela sobra 26dp acima e 30dp abaixo dos algarismos; as margens negativas deixam
-         a caixa da hora igual à da prévia (112dp, a 2dp da data). -->
+         a caixa da hora igual à da prévia (112dp, a 2dp da data).
+         A hora fica com a altura que sobra: com o widget baixo, o texto encolhe (até 56dp) em vez de
+         cortar o balão; com o widget alto, fica em 125dp e a sobra se divide acima e abaixo dela.
+         O textSize vale onde o launcher mede sem altura fixa (aí não há encolhimento). -->
     <TextClock
         android:id="@+id/hora"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:autoSizeMaxTextSize="125dp"
+        android:autoSizeMinTextSize="56dp"
+        android:autoSizeStepGranularity="1dp"
+        android:autoSizeTextType="uniform"
         android:layout_marginTop="-12dp"
         android:layout_marginBottom="-19dp"
         android:fontFamily="sans-serif"
@@ -65,6 +73,27 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="-6dp">
+
+        <!-- Reserva a altura do balão com a fala mais longa (3 linhas e rodapé, medidas de desenharFala em
+             RedWidget.kt): 76dp até o balão + 14 + 15dp de folga + 8 + 13dp do rodapé = 126dp, e a Baloo
+             (linha de 1,15 em) 3 × 17sp + 10,5sp da etiqueta = 71sp. Assim a hora não muda de tamanho
+             conforme a manchete; uma manchete curta deixa a sobra embaixo do balão. -->
+        <LinearLayout
+            android:layout_width="1dp"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:visibility="invisible">
+
+            <FrameLayout
+                android:layout_width="1dp"
+                android:layout_height="126dp"
+                tools:ignore="UselessLeaf" />
+
+            <FrameLayout
+                android:layout_width="1dp"
+                android:layout_height="71sp"
+                tools:ignore="UselessLeaf" />
+        </LinearLayout>
 
         <ImageView
             android:id="@+id/rabo_sombra"

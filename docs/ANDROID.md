@@ -10,7 +10,7 @@ O app lê a edição publicada em `GET /api/v1/edicao` ([CONTRATO_ANDROID.md](CO
 2. **Credencial**: no painel, **Credenciais → nome do aparelho → Criar credencial → Copiar token** (aparece uma vez só).
 3. **Conectar**: abra o Red, cole o endereço do painel (`https://red.SEU-DOMINIO`) e o token, toque em **Testar e conectar**. O app testa na hora e explica o erro em português (endereço, HTTPS, token revogado, servidor fora do ar).
 4. **Widget**: segure a tela inicial → **Widgets** → **Red**. Ele entra largo (4×2); segure e arraste as bordas para deixá-lo compacto (2×2) ou mais alto.
-   **Red com relógio** ocupa o lugar do relógio da tela inicial: data e hora grandes e o Red contando a manchete num balão, na largura toda e uns 340dp de altura (o launcher do aparelho de teste dá 4 linhas). O launcher ignora fontes do app dentro do widget: hora e data usam a fonte do sistema no peso 600, e a fala do balão é desenhada pelo app com a Baloo 2. Tocar na hora abre os alarmes; no Red, o app; no balão, a matéria.
+   **Red com relógio** ocupa o lugar do relógio da tela inicial: data e hora grandes e o Red contando a manchete num balão, na largura toda. Entra com 4 linhas e encolhe até umas 3: com pouca altura, a hora diminui sozinha (de 125dp até 56dp) para o balão caber inteiro; com altura de sobra, ela fica em 125dp e a sobra se divide acima e abaixo da hora. A altura do balão é reservada para a manchete mais longa, para a hora não mudar de tamanho a cada edição. No launcher da Xiaomi, o widget antigo (340dp, sem encolher abaixo de 330dp) ocupava 5 linhas, com espaço vazio embaixo. O launcher ignora fontes do app dentro do widget: hora e data usam a fonte do sistema no peso 600, e a fala do balão é desenhada pelo app com a Baloo 2. Tocar na hora abre os alarmes; no Red, o app; no balão, a matéria.
 
 Credencial perdida ou revogada: o app e o widget pedem reconexão e param de consultar até você colar um token novo em **Conexão**.
 
@@ -70,7 +70,9 @@ Precisa de JDK 17+ e do Android SDK (`local.properties` aponta `sdk.dir`; nesta 
 - Credencial revogada no servidor: app pede reconexão e mantém a edição, widget pede reconexão, nenhuma consulta nova chega ao servidor. Credencial nova reconecta.
 - APK **release** (`br.redzin.app`) instalado: abre, recusa `http://` com a mensagem de HTTPS antes de ir à rede e o widget mostra "Toque para me conectar". A assinatura foi conferida com `apksigner verify`. O token de teste não aparece em nenhum dos dois APKs.
 
-**Não testado**: a escolha de personagem e o Dot no app e nos widgets foram compilados (`assembleDebug`) e cobertos pelos testes de JVM, mas não rodaram em emulador nem em celular (a máquina onde entraram não tinha aceleração para emulador). Também não testados: o VPS real (o domínio `red.SEU-DOMINIO` ainda é um marcador e não há credencial do painel pessoal), HTTPS de ponta a ponta, celular físico, Doze real (só a lógica de agendamento) e consumo de bateria (nada foi medido).
+**Celular físico (Xiaomi, APK `dev`)**: o Dot apareceu certo no widget com relógio, à noite, com manchete e etiquetas. O widget ocupava 5 linhas e não encolhia; o ajuste de tamanho acima veio disso e **ainda não foi visto no aparelho**.
+
+**Não testado**: a tela de escolha de personagem no app não foi conferida em emulador (a máquina onde entrou não tinha aceleração para emulador). Também não testados: o VPS real (o domínio `red.SEU-DOMINIO` ainda é um marcador e não há credencial do painel pessoal), HTTPS de ponta a ponta, celular físico, Doze real (só a lógica de agendamento) e consumo de bateria (nada foi medido).
 
 ## Limites conhecidos
 
