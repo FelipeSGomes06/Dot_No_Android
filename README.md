@@ -28,7 +28,7 @@ Cada credencial de leitura pertence a uma **conta**. O dono vê todas as contas.
 | [`arte/`](arte/) | Red e Dot em 3D (three.js) e os quadros WebP da animação: [arte/README.md](arte/README.md) |
 | [`video_inaugural/`](video_inaugural/) | O vídeo de lançamento, animado em three.js com narração: [NOTAS.md](video_inaugural/NOTAS.md) |
 | [`testes/`](testes/) | Servidor local, `e2e.py` (87 verificações), ensaio de backup e restauração |
-| [`docs/`](docs/) | [Operação](docs/OPERACAO.md), [guia do Dot para publicar](docs/DOT_PUBLICAR.md), [contrato do Android](docs/CONTRATO_ANDROID.md), [decisões](docs/DECISOES.md) |
+| [`docs/`](docs/) | [Operação](docs/OPERACAO.md), [guia do Dot para publicar](docs/DOT_PUBLICAR.md), [ponte Minecraft](docs/OPERACAO.md#ponte-minecraft-dotopia), [contrato do Android](docs/CONTRATO_ANDROID.md), [decisões](docs/DECISOES.md) |
 
 ## Passo a passo
 

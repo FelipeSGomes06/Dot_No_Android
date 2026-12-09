@@ -335,7 +335,7 @@ mod testes {
             )
             .unwrap();
         }
-        Arc::new(Estado { db: Mutex::new(c), tentativas: Mutex::default() })
+        Arc::new(Estado { db: Mutex::new(c), tentativas: Mutex::default(), ponte: Default::default() })
     }
 
     async fn status(app: &App, metodo: &str, cabecalhos: &[(&str, &str)]) -> Result<(), StatusCode> {
