@@ -3,7 +3,11 @@ use sha2::{Digest, Sha256};
 
 /// Migrações versionadas, aplicadas em ordem; o índice + 1 vira `PRAGMA user_version`.
 /// Regra: só migrações aditivas, para que o binário anterior continue funcionando no rollback.
-const MIGRACOES: &[&str] = &[include_str!("../migrations/0001_inicial.sql"), include_str!("../migrations/0002_contas.sql")];
+const MIGRACOES: &[&str] = &[
+    include_str!("../migrations/0001_inicial.sql"),
+    include_str!("../migrations/0002_contas.sql"),
+    include_str!("../migrations/0003_ponte.sql"),
+];
 
 pub const AGORA: &str = "strftime('%Y-%m-%dT%H:%M:%SZ','now')";
 

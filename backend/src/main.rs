@@ -2,6 +2,7 @@ mod auth;
 mod contas;
 mod db;
 mod edicoes;
+mod ponte;
 
 use std::{
     collections::HashMap,
@@ -31,6 +32,8 @@ pub struct Estado {
     // shortcut: uma conexão atrás de um Mutex; basta para um editor e alguns celulares. Trocar por pool se a leitura crescer.
     pub db: Mutex<rusqlite::Connection>,
     pub tentativas: Mutex<HashMap<IpAddr, (u32, Instant)>>,
+    /// Túneis da ponte Minecraft, um por credencial de ponte (em memória).
+    pub ponte: ponte::Tuneis,
 }
 pub type App = Arc<Estado>;
 
@@ -131,6 +134,14 @@ fn rotas(app: App, painel: PathBuf) -> Router {
         .route("/api/editor/credenciais/{id}/revogar", post(auth::revogar_credencial))
         .route("/api/editor/contas", get(contas::listar_contas).post(contas::criar_conta))
         .route("/api/editor/contas/{id}/editores", post(contas::definir_editor_conta))
+        .route("/api/editor/pontes", get(ponte::listar_api).post(ponte::criar_api))
+        .route("/api/editor/pontes/{id}/revogar", post(ponte::revogar_api))
+        .route("/api/editor/pontes/{id}/compartilhar", post(ponte::compartilhar_api))
+        .route("/api/editor/pontes/{id}/descompartilhar", post(ponte::descompartilhar_api))
+        .route("/api/editor/minecraft/pontes", get(ponte::alcance))
+        .route("/api/editor/minecraft/{*caminho}", any(ponte::dot))
+        .route("/api/ponte/pedidos", get(ponte::pedidos))
+        .route("/api/ponte/respostas", post(ponte::respostas))
         .route("/api/{*resto}", any(|| async { ApiErro::new(StatusCode::NOT_FOUND, "rota_inexistente", "Rota inexistente.") }))
         .route("/saude", get(saude))
         // painel estático (SvelteKit SPA): rotas sem arquivo recebem 200.html
@@ -159,7 +170,7 @@ fn servir(banco: &str) -> Result<(), Box<dyn std::error::Error>> {
     if !painel.join("200.html").is_file() {
         return Err(format!("painel não encontrado em {}", painel.display()).into());
     }
-    let app = Arc::new(Estado { db: Mutex::new(db::abrir(banco)?), tentativas: Mutex::default() });
+    let app = Arc::new(Estado { db: Mutex::new(db::abrir(banco)?), tentativas: Mutex::default(), ponte: Default::default() });
     tokio::runtime::Runtime::new()?.block_on(async move {
         let ouvinte = tokio::net::TcpListener::bind(&endereco).await?;
         tracing::info!("red ouvindo em http://{endereco} (painel: {})", painel.display());
@@ -181,6 +192,12 @@ const USO: &str = "uso: red [comando]
                                   sem conta: lê a conta principal
   leitura listar                  lista credenciais de leitura
   leitura revogar <id>            revoga uma credencial de leitura
+  ponte criar <nome> [conta]      cria credencial de ponte para o mod Dotopia (Minecraft) no PC do jogador
+                                  (mostra o token uma vez); sem conta: conta principal
+  ponte listar                    lista credenciais de ponte
+  ponte revogar <id>              revoga uma credencial de ponte
+  ponte compartilhar <id> <conta> deixa o Dot da conta (cta_...) usar a ponte: amigo jogando no seu mundo
+  ponte descompartilhar <id> <conta>  tira esse acesso
   backup <arquivo>          cópia consistente do banco, já verificada
   verificar <arquivo>       confere integridade e conteúdo de um arquivo de banco
 
@@ -224,6 +241,19 @@ fn criar_leitura(banco: &str, nome: &str, conta: Option<&str>) -> Result<(), Box
     Ok(())
 }
 
+fn criar_ponte(banco: &str, nome: &str, conta: Option<&str>) -> Result<(), Box<dyn std::error::Error>> {
+    let c = db::abrir(banco)?;
+    let conta = conta.filter(|id| *id != contas::PRINCIPAL);
+    if let Some(id) = conta
+        && !contas::existe(&c, id)? {
+            return Err(format!("conta {id} inexistente (veja: red conta listar)").into());
+        }
+    let (id, token) = ponte::criar(&c, nome, conta).map_err(texto)?;
+    println!("Credencial de ponte {id} criada para a conta {}. Token (mostrado só agora; vai em ponte.token no dotopia.json):
+{token}", contas::para_api(conta));
+    Ok(())
+}
+
 fn main() -> ExitCode {
     tracing_subscriber::fmt()
         .with_env_filter(tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()))
@@ -254,6 +284,27 @@ fn main() -> ExitCode {
             }
         }),
         ["leitura", "revogar", id] => db::abrir(&banco).and_then(|c| auth::revogar(&c, id)).map_err(Into::into).and_then(|ok| {
+            if ok { println!("{id} revogada."); Ok(()) } else { Err(format!("{id} inexistente ou já revogada").into()) }
+        }),
+        ["ponte", "criar", nome] => criar_ponte(&banco, nome, None),
+        ["ponte", "criar", nome, conta] => criar_ponte(&banco, nome, Some(conta)),
+        ["ponte", "listar"] => db::abrir(&banco).and_then(|c| ponte::listar(&c, None)).map_err(Into::into).map(|l| {
+            for c in l {
+                println!("{}", serde_json::to_string(&c).unwrap_or_default());
+            }
+        }),
+        ["ponte", acao @ ("compartilhar" | "descompartilhar"), id, conta] => db::abrir(&banco).map_err(Into::into).and_then(|c| {
+            let liberar = *acao == "compartilhar";
+            let mudou = ponte::compartilhar(&c, id, conta, liberar).map_err(texto)?;
+            match (liberar, mudou) {
+                (true, true) => println!("O Dot da conta {conta} agora alcança a ponte {id}."),
+                (true, false) => println!("A conta {conta} já tinha acesso à ponte {id}."),
+                (false, true) => println!("A conta {conta} não alcança mais a ponte {id}."),
+                (false, false) => println!("A conta {conta} não tinha acesso à ponte {id}."),
+            }
+            Ok(())
+        }),
+        ["ponte", "revogar", id] => db::abrir(&banco).and_then(|c| ponte::revogar(&c, id)).map_err(Into::into).and_then(|ok| {
             if ok { println!("{id} revogada."); Ok(()) } else { Err(format!("{id} inexistente ou já revogada").into()) }
         }),
         ["backup", destino] => db::backup(&banco, destino),

@@ -100,6 +100,29 @@ red leitura revogar lei_xxxxxxxxxxxxxxxx
 
 O contrato está em [CONTRATO_ANDROID.md](CONTRATO_ANDROID.md).
 
+## Ponte Minecraft (Dotopia)
+
+Deixa o Dot conversar e jogar no Minecraft de uma conta sem estar no PC do jogador. O mod Dotopia, no PC, abre uma conexão de saída para o Red e busca os pedidos; o Dot chama o Red com o mesmo token de editor que usa para publicar. Nenhuma porta do PC fica aberta.
+
+1. Crie a credencial de ponte da conta (o token `redp_…` aparece uma vez só):
+   ```bash
+   red ponte criar "PC do Felipe"                  # conta principal
+   red ponte criar "PC do amigo" cta_xxxxxxxxxxxxxxxx
+   red ponte listar
+   red ponte revogar pon_xxxxxxxxxxxxxxxx
+   red ponte compartilhar pon_xxxxxxxxxxxxxxxx cta_xxxxxxxxxxxxxxxx      # o Dot do amigo também joga no seu mundo
+   red ponte descompartilhar pon_xxxxxxxxxxxxxxxx cta_xxxxxxxxxxxxxxxx   # corta esse acesso
+   ```
+   Um editor também cria pela API: `POST /api/editor/pontes {"nome": "..."}` (lista em `GET`, revoga em `POST /api/editor/pontes/{id}/revogar`). O editor de um amigo só cria e vê as da conta dele. Compartilhar pela API: `POST /api/editor/pontes/{id}/compartilhar {"conta": "cta_..."}` (e `/descompartilhar`), só para quem administra a ponte.
+2. No PC do jogador, em `.minecraft\config\dotopia.json`: `"ponte": {"url": "https://<este servidor>", "token": "redp_..."}`. Reinicie o jogo.
+3. O Dot chama `https://<este servidor>/api/editor/minecraft/v1/session`, `/v1/events` e `/v1/actions` com `Authorization: Bearer <token de editor>`. O administrador escolhe a conta com `?conta=`. Sem escolher, o Dot cai na ponte ligada da própria conta; se não houver, numa compartilhada com ela. `GET /api/editor/minecraft/pontes` lista as pontes que o Dot alcança e quais estão ligadas; `?ponte=pon_...` escolhe uma (`404 ponte_inexistente` se não for dele nem compartilhada com ele). O guia do Dot está no repositório Dotopia, em `docs/DOT_MINECRAFT.md`.
+
+Jogando juntos: quem hospeda o mundo (single-player aberto para LAN) cria a ponte e compartilha com a conta de cada amigo. Os Dots aparecem no chat como `[Dot]` (conta principal) e `[Dot de <nome da conta>]`.
+
+Como funciona: cada credencial de ponte (um PC) tem uma fila em memória. O pedido do Dot espera até `wait_ms` + 15 s pela resposta do PC (`504 ponte_sem_resposta` se não vier); sem o PC buscar pedidos há mais de 60 s, o Dot recebe `503 ponte_offline`; mais de 64 pedidos em curso por ponte → `429 ponte_cheia`. Só passam `GET v1/session`, `GET v1/events` e `POST v1/actions`, com corpo de até 16 KB. Reiniciar o serviço só derruba os pedidos em curso.
+
+Proxy: os long polls duram até 40 s. O Caddy não corta; no nginx deixe `proxy_read_timeout` em 60 s ou mais (o padrão já é 60 s).
+
 ## Atualizar e voltar atrás
 
 Atualizar é trocar `red` e `painel/` pelos novos (de `docker build --output type=local,dest=dist .`) e reiniciar. Faça um `red backup` antes.
@@ -126,7 +149,7 @@ O ensaio completo está em `testes/backup-restauro.sh`.
 
 ## Segurança em uma linha cada
 
-Porta só em `127.0.0.1` · cookie `__Host-` HttpOnly, Secure, SameSite=Strict, 30 dias · token CSRF em toda escrita com cookie (Bearer da API não precisa: o navegador não o envia sozinho) e corpo JSON obrigatório · 5 erros de login a cada 15 min por IP → `429` (contador em memória, zera ao reiniciar) · senhas argon2id · tokens de sessão e de leitura guardados como SHA-256 · CSP com hash nos scripts do painel · conteúdo editorial renderizado como texto.
+Porta só em `127.0.0.1` · cookie `__Host-` HttpOnly, Secure, SameSite=Strict, 30 dias · token CSRF em toda escrita com cookie (Bearer da API não precisa: o navegador não o envia sozinho) e corpo JSON obrigatório · 5 erros de login a cada 15 min por IP → `429` (contador em memória, zera ao reiniciar) · senhas argon2id · tokens de sessão, de leitura e de ponte guardados como SHA-256 · ponte Minecraft só com conexão de saída do PC e lista fixa de rotas · CSP com hash nos scripts do painel · conteúdo editorial renderizado como texto.
 
 ## Testes locais (Windows + Docker)
 
