@@ -86,6 +86,14 @@ impl FromRequestParts<App> for SessaoEditor {
     }
 }
 
+#[cfg(test)]
+impl SessaoEditor {
+    /// Sessão de mentira para testes de permissão (None = administrador).
+    pub fn teste(conta: Option<&str>) -> Self {
+        SessaoEditor { usuario: "teste".into(), csrf: String::new(), conta: conta.map(String::from), token_hash: String::new() }
+    }
+}
+
 // ---------- limite de tentativas de login (por IP) ----------
 
 /// Atrás do proxy local (loopback ou rede privada de contêiner), o IP real é o último item de

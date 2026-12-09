@@ -32,7 +32,7 @@ pub struct Estado {
     // shortcut: uma conexão atrás de um Mutex; basta para um editor e alguns celulares. Trocar por pool se a leitura crescer.
     pub db: Mutex<rusqlite::Connection>,
     pub tentativas: Mutex<HashMap<IpAddr, (u32, Instant)>>,
-    /// Túneis da ponte Minecraft, um por conta (em memória).
+    /// Túneis da ponte Minecraft, um por credencial de ponte (em memória).
     pub ponte: ponte::Tuneis,
 }
 pub type App = Arc<Estado>;
@@ -136,6 +136,9 @@ fn rotas(app: App, painel: PathBuf) -> Router {
         .route("/api/editor/contas/{id}/editores", post(contas::definir_editor_conta))
         .route("/api/editor/pontes", get(ponte::listar_api).post(ponte::criar_api))
         .route("/api/editor/pontes/{id}/revogar", post(ponte::revogar_api))
+        .route("/api/editor/pontes/{id}/compartilhar", post(ponte::compartilhar_api))
+        .route("/api/editor/pontes/{id}/descompartilhar", post(ponte::descompartilhar_api))
+        .route("/api/editor/minecraft/pontes", get(ponte::alcance))
         .route("/api/editor/minecraft/{*caminho}", any(ponte::dot))
         .route("/api/ponte/pedidos", get(ponte::pedidos))
         .route("/api/ponte/respostas", post(ponte::respostas))
@@ -193,6 +196,8 @@ const USO: &str = "uso: red [comando]
                                   (mostra o token uma vez); sem conta: conta principal
   ponte listar                    lista credenciais de ponte
   ponte revogar <id>              revoga uma credencial de ponte
+  ponte compartilhar <id> <conta> deixa o Dot da conta (cta_...) usar a ponte: amigo jogando no seu mundo
+  ponte descompartilhar <id> <conta>  tira esse acesso
   backup <arquivo>          cópia consistente do banco, já verificada
   verificar <arquivo>       confere integridade e conteúdo de um arquivo de banco
 
@@ -287,6 +292,17 @@ fn main() -> ExitCode {
             for c in l {
                 println!("{}", serde_json::to_string(&c).unwrap_or_default());
             }
+        }),
+        ["ponte", acao @ ("compartilhar" | "descompartilhar"), id, conta] => db::abrir(&banco).map_err(Into::into).and_then(|c| {
+            let liberar = *acao == "compartilhar";
+            let mudou = ponte::compartilhar(&c, id, conta, liberar).map_err(texto)?;
+            match (liberar, mudou) {
+                (true, true) => println!("O Dot da conta {conta} agora alcança a ponte {id}."),
+                (true, false) => println!("A conta {conta} já tinha acesso à ponte {id}."),
+                (false, true) => println!("A conta {conta} não alcança mais a ponte {id}."),
+                (false, false) => println!("A conta {conta} não tinha acesso à ponte {id}."),
+            }
+            Ok(())
         }),
         ["ponte", "revogar", id] => db::abrir(&banco).and_then(|c| ponte::revogar(&c, id)).map_err(Into::into).and_then(|ok| {
             if ok { println!("{id} revogada."); Ok(()) } else { Err(format!("{id} inexistente ou já revogada").into()) }
